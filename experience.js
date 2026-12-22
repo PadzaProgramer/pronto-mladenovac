@@ -14,15 +14,102 @@ function readItems(key){
 function saveItems(){try{localStorage.setItem('lastItems',JSON.stringify(cart.map(x=>({...x,note:''}))))}catch{}}
 function repeatButton(){return readItems('lastItems').length?'<button class="moreAgain">Poruči ponovo · poslednji nacrt</button>':''}
 function wireRepeat(){if($('.moreAgain'))$('.moreAgain').onclick=()=>{cart=readItems('lastItems');basket()}}
-function rememberAddress(f){
- let addr=''
- try{addr=localStorage.getItem('prontoStreet')||''}catch{}
- $('#address').insertAdjacentHTML('afterend','<label id="rememberRow"><input type="checkbox" id="remember"> Zapamti adresu na ovom uređaju</label>')
- $('#remember').checked=draft.remember??!!addr
- if(draft.street===undefined)f.elements.street.value=addr
- $('#remember').onchange=e=>{draft.remember=e.target.checked;if(!draft.remember)try{localStorage.removeItem('prontoStreet')}catch{}}
+const addressFields=['street','building','town','flat','floor','pin']
+function mapLink(raw){
+ const text=raw.trim()
+ const coords=text.match(/^([+-]?\d{1,2}(?:\.\d+)?)\s*[,; ]\s*([+-]?\d{1,3}(?:\.\d+)?)$/)
+ if(coords&&Math.abs(+coords[1])<=90&&Math.abs(+coords[2])<=180)
+  return 'https://www.google.com/maps/search/?api=1&query='+coords[1]+','+coords[2]
+ try{
+  const u=new URL(text)
+  if(u.protocol!=='https:'||u.username||u.password||u.port)return ''
+  const host=u.hostname,path=u.pathname
+  if(host==='maps.app.goo.gl'&&/^\/[\w-]+\/?$/.test(path))return u.href
+  if(host==='goo.gl'&&/^\/maps\/[\w-]+\/?$/.test(path))return u.href
+  if(/^(www\.)?google\.(com|rs)$/.test(host)&&/^\/maps(\/|$)/.test(path)&&(path.length>6||u.search))return u.href
+  if(/^maps\.google\.(com|rs)$/.test(host)&&(path.length>1||u.search))return u.href
+ }catch{}
+ return ''
 }
-function saveAddress(f){if($('#remember').checked&&draft.method==='Dostava')try{localStorage.setItem('prontoStreet',f.elements.street.value)}catch{}}
+function deliveryForm(){
+ return `<fieldset id="address">
+ <legend>Adresa za dostavu</legend>
+ <div class="addressGrid">
+ <label>Ulica<input name="street" required autocomplete="address-line1" maxlength="120" placeholder="Naziv ulice"></label>
+ <label>Broj objekta<input name="building" required maxlength="16" placeholder="12A ili bb"></label>
+ <label>Mesto<input name="town" required autocomplete="address-level2" maxlength="70" placeholder="Mladenovac"></label>
+ <div class="unitFields">
+ <label>Stan<input name="flat" maxlength="12" placeholder="Npr. 8"></label>
+ <label>Sprat<input name="floor" maxlength="16" placeholder="Npr. 2"></label>
+ </div></div>
+ <small>Stan i sprat popuni samo ako živiš u zgradi.</small>
+ <div class="pinBox">
+ <label for="pin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>Google Maps pin <span>(opciono)</span></label>
+ <input id="pin" name="pin" inputmode="url" autocomplete="off" spellcheck="false" maxlength="2048" placeholder="Nalepi link ili koordinate" aria-describedby="pinHint pinError">
+ <small id="pinHint">Na mapi zadrži prst na ulazu, izaberi „Deli“, pa kopiraj link.</small>
+ <small hidden id="pinError">Unesi Google Maps link ili koordinate, npr. 44.44635, 20.69292.</small>
+ <a id="pinPreview" href="https://www.google.com/maps/" target="_blank" rel="noopener noreferrer">Otvori Google mape ↗</a>
+ </div>
+ <label id="rememberRow"><input type="checkbox" id="remember">Zapamti adresu i pin na ovom uređaju</label>
+ <label for="courier">Uputstvo za dostavljača (opciono)</label>
+ <textarea id="courier" name="courier" rows="2" maxlength="250" placeholder="Npr. drugi ulaz, iza apoteke"></textarea>
+ <label class="callRow"><input type="checkbox" id="callOnArrival">Pozovi me kada stigneš ispred objekta</label>
+ </fieldset>
+ <label id="pickupNote" hidden>Napomena za preuzimanje (opciono)<input name="extra" maxlength="120" placeholder="Npr. dolazim u 19 h"></label>`
+}
+function rememberAddress(f){
+ let saved=null,legacy=''
+ try{
+  legacy=localStorage.getItem('prontoStreet')||''
+  saved=JSON.parse(localStorage.getItem('prontoAddress')||'null')
+ }catch{}
+ const fields=f.elements
+ for(const key of addressFields){
+  if(draft[key]===undefined&&typeof saved?.[key]==='string')fields[key].value=saved[key]
+ }
+ if(legacy&&!saved&&draft.street===undefined){
+  const parts=legacy.trim().match(/^(.+?)\s+(\d+[\w/-]*|bb)(?:,\s*(.+))?$/i)
+  fields.street.value=parts?.[1]||legacy
+  fields.building.value=parts?.[2]||''
+  fields.town.value=parts?.[3]||''
+ }
+ $('#remember').checked=draft.remember??!!(saved||legacy)
+ $('#remember').onchange=e=>{
+  draft.remember=e.target.checked
+  if(!draft.remember)try{
+   localStorage.removeItem('prontoStreet')
+   localStorage.removeItem('prontoAddress')
+  }catch{}
+ }
+ $('#callOnArrival').checked=!!draft.call
+ $('#callOnArrival').onchange=e=>draft.call=e.target.checked
+ const pin=fields.pin,preview=$('#pinPreview')
+ function updatePin(){
+  const link=mapLink(pin.value),invalid=!!pin.value.trim()&&!link
+  $('#pinError').hidden=!invalid
+  pin.setAttribute('aria-invalid',String(invalid))
+  preview.href=link||'https://www.google.com/maps/'
+  preview.textContent=link?'Proveri lokaciju na mapi ↗':'Otvori Google mape ↗'
+ }
+ pin.addEventListener('input',updatePin)
+ updatePin()
+}
+function saveAddress(f){
+ if($('#remember').checked&&draft.method==='Dostava')try{
+  localStorage.setItem('prontoAddress',JSON.stringify(Object.fromEntries(addressFields.map(k=>[k,draft[k]]))))
+  localStorage.removeItem('prontoStreet')
+ }catch{}
+}
+function contactLines(){
+ const lines=[draft.customer,draft.phone]
+ if(draft.method==='Preuzimanje')return [...lines,draft.extra?'Napomena · '+draft.extra:''].filter(Boolean)
+ lines.push(draft.street+' '+draft.building+', '+draft.town)
+ const unit=[draft.flat?'Stan '+draft.flat:'',draft.floor?'Sprat '+draft.floor:''].filter(Boolean)
+ if(unit.length)lines.push(unit.join(' · '))
+ if(draft.courier)lines.push('Za dostavljača · '+draft.courier)
+ if(draft.call)lines.push('Pozovi me kada stigneš ispred objekta.')
+ return lines
+}
 function progressInfo(){
  const left=2001-total()
  return '<div class="progress">'+(left>0?'Još '+money(left)+' do besplatne dostave':'Besplatna dostava ✓')+'<progress max="2001" value="'+total()+'"></progress></div><div class="sides"></div>'

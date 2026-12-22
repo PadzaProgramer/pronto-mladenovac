@@ -162,3 +162,33 @@
 .pizzaDetails>div{grid-area:1/1;visibility:hidden}
 .pizzaDetails>div.current{visibility:visible}
 .showcase{touch-action:pan-y pinch-zoom;-webkit-tap-highlight-color:transparent}
+
+#address{min-width:0;margin:24px 0 12px;padding:0;border:0}
+#address legend{padding:0;color:var(--green);font-size:19px;font-weight:800}
+.addressGrid,.unitFields{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(112px,1fr);gap:12px}
+.unitFields{grid-template-columns:repeat(2,minmax(0,1fr));grid-column:span 2}
+#panel .addressGrid label{min-width:0;margin:0}
+#panel .addressGrid{margin:12px 0 5px}
+#address small{display:block;color:#674f40;font:600 12px/1.5 Manrope}
+#panel #address input:not([type=checkbox]),#courier{padding:11px;width:100%;min-width:0}
+#courier{display:block;font:500 16px/1.4 Manrope;color:inherit;background:#fffaf0;border:1px solid #c8b69e;border-radius:13px;resize:vertical}
+#panel #address label[for=courier]{margin:18px 0 6px}
+#panel #rememberRow,#panel .callRow{display:flex;align-items:center;gap:10px;font-size:13px;cursor:pointer;margin:12px 0}
+#address input[type=checkbox]{flex:none}
+.pinBox{margin-top:16px;padding:14px;border:1px solid #20473738;background:#2047370c;border-radius:18px}
+#panel .pinBox label{display:flex;align-items:center;gap:6px;color:var(--green);margin:0}
+.pinBox label span{font-size:12px;font-weight:600}
+.pinBox svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8}
+#address #pinHint{margin:7px 0}
+#address #pinError{color:#9f2414;margin:5px 0}
+#pinPreview,.reviewPin{font-size:13px;color:var(--green);font-weight:800;text-decoration:underline;text-underline-offset:3px}
+#panel #address input[aria-invalid=true]{border-color:var(--red)}
+#panel .addressGrid>label:nth-child(3){grid-column:span 2}
+#panel .addressGrid input{box-sizing:border-box}
+@media(min-width:460px){
+ #panel .addressGrid{grid-template-columns:minmax(0,1fr) 160px}
+ #panel .addressGrid>label:nth-child(3),.unitFields{grid-column:auto}
+ #panel .unitFields input{padding-inline:7px!important}
+}
+#buy:has(#address) .close{position:relative}
+#panel .returnCart{display:block;margin:14px auto 0;color:var(--red);font-weight:800;font-size:14px;text-decoration:underline;text-underline-offset:3px}

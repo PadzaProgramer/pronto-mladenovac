@@ -215,20 +215,34 @@ function basket(){
 }
 function checkout(){
  openPanel('Podaci za porudžbinu','<button class="back">← Nazad u korpu</button><form><div class="method"><button type="button">Dostava</button><button type="button">Preuzimanje</button></div>'+
- '<label>Ime<input name="customer" autocomplete="name" required maxlength="60" pattern=".*\\S.*"></label><label>Telefon<input type="tel" name="phone" autocomplete="tel" required maxlength="22" placeholder="06x xxx xxxx"></label><label id="address">Ulica, broj i mesto<input name="street" autocomplete="street-address" maxlength="120" pattern=".*\\S.*"></label><label>Napomena (opciono)<input name="extra" maxlength="120" placeholder="Npr. sprat ili vreme preuzimanja"></label><div id="totals"></div><p class="fine">Pregledaj porudžbinu pre slanja. Picerija potvrđuje prijem, cenu i vreme.</p><button class="pill">Pregledaj porudžbinu →</button></form>')
+ '<label>Ime<input name="customer" autocomplete="name" required maxlength="60" pattern=".*\\S.*"></label><label>Telefon<input type="tel" name="phone" autocomplete="tel" required maxlength="22" placeholder="06x xxx xxxx"></label>'+deliveryForm()+'<div id="totals"></div><p class="fine">Pregledaj porudžbinu pre slanja. Picerija potvrđuje prijem, cenu i vreme.</p><button class="pill">Pregledaj porudžbinu →</button></form><button class=returnCart>Nazad u korpu</button>')
  $('.back').onclick=basket
- const f=$('form'),phone=f.elements.phone
- for(let input of all('form input')){input.value=draft[input.name]||'';input.oninput=()=>{input.setCustomValidity('');draft[input.name]=input.value}}
+ document.querySelector('.returnCart').onclick=basket
+ const f=document.querySelector('form'),phone=f.elements.phone
+ for(let input of all('form input[name],form textarea[name]')){input.value=draft[input.name]||'';input.oninput=()=>{input.setCustomValidity('');draft[input.name]=input.value}}
  rememberAddress(f)
  function method(m){
  draft.method=m;let delivery=m==='Dostava'
- $('#address').hidden=!delivery;f.elements.street.disabled=!delivery;f.elements.street.required=delivery;$('#rememberRow').hidden=!delivery
+ $('#address').hidden=$('#address').disabled=!delivery
+ $('#pickupNote').hidden=f.elements.extra.disabled=delivery
  all('.method button').forEach(b=>{b.setAttribute('aria-pressed',m===b.textContent);b.onclick=()=>method(b.textContent)})
  $('#totals').innerHTML='<div class="between">Artikli <b>'+money(total())+'</b></div><div class="between">'+m+'<b>'+money(fee())+'</b></div><div class="between"><b>Ukupno (okvirno)</b><b>'+money(total()+fee())+'</b></div>'
  }
  method(draft.method)
  f.onsubmit=e=>{
- e.preventDefault();Object.assign(draft,Object.fromEntries(new FormData(f)))
+ e.preventDefault()
+ for(const [key,value] of new FormData(f))draft[key]=value.trim()
+ if(draft.method==='Dostava'){
+  for(const key of ['street','building','town']){
+   const field=f.elements[key]
+   if(!draft[key]){field.setCustomValidity('Popuni ovo polje.');field.reportValidity();return}
+  }
+  if(draft.pin&&!mapLink(draft.pin)){
+   f.elements.pin.setCustomValidity($('#pinError').textContent)
+   f.elements.pin.reportValidity()
+   return
+  }
+ }
  if(!/^\+?[0-9]{7,15}$/.test(phone.value.replace(/[\s()-]/g,''))){phone.setCustomValidity('Unesi ispravan broj telefona.');phone.reportValidity();return}
  saveAddress(f);review()
  }
@@ -237,7 +251,9 @@ function fee(){return draft.method==='Dostava'&&total()<=2000?200:0}
 function review(){
  const delivery=draft.method==='Dostava'
  const lines=cart.map(x=>'<article class="reviewItem"><div><h3>'+esc(x.n)+'</h3><small>'+(rowOf(x).length===4?sizes[x.s]+' · ':'')+money(unit(x))+' / kom.</small></div><strong></strong>'+(detailsOf(x)?'<small class="itemNote">'+esc(detailsOf(x))+'</small>':'')+stepper(x.q)+'</article>').join('')
- const contact=[draft.customer,draft.phone,delivery?draft.street:'',draft.extra?'Napomena · '+draft.extra:''].filter(Boolean).map(esc).join('<br>')
+ const pin=delivery?mapLink(draft.pin):''
+ const linesForDriver=contactLines()
+ const contact=linesForDriver.map(esc).join('<br>')+(pin?'<br><a class="reviewPin" href="'+esc(pin)+'" target="_blank" rel="noopener noreferrer">Otvori lokaciju na Google mapama ↗</a>':'')
  openPanel('Pregled','<button class="back">← Izmeni podatke</button><section class="receipt">'+lines+'<div id="bill" aria-live="polite"></div></section><div class="contact"><b>'+draft.method+'</b><br>'+contact+'</div><p>Porudžbina još nije poslata. Pošalji poruku u odabranoj aplikaciji i sačekaj potvrdu picerije.</p><a class="pill" id="wa" target="_blank" rel="noopener noreferrer">Otvori WhatsApp ↗</a><div class="between"><a id="sms">Pošalji SMS</a><button id="copy">Kopiraj porudžbinu</button></div><p class="fine">Ako broj nije dostupan na WhatsApp-u, koristi SMS. Slanje SMS-a se može naplaćivati.</p>')
  $('.back').onclick=checkout
  let message
@@ -256,7 +272,7 @@ function review(){
   const shipping=fee(),sum=total()
   const status=delivery?(shipping?'Dostava · '+money(shipping):'Besplatna dostava'):'Preuzimanje bez doplate'
   $('#bill').innerHTML='<div class="between">Artikli <b>'+money(sum)+'</b></div><div class="shipping '+(shipping?'paid':'free')+'">'+status+(shipping?'<small>Besplatna za porudžbine preko 2.000 RSD</small>':' · 0 RSD')+'</div><div class="between grand"><b>Ukupno <small>(okvirno)</small></b><strong>'+money(sum+shipping)+'</strong></div>'
-  message=['Pronto • '+draft.method,...cart.map(x=>x.q+' × '+label(x)+(detailsOf(x)?' ('+detailsOf(x)+')':'')+' — '+money(subtotal(x))),draft.method+' — '+money(fee()),'Okvirno ukupno '+money(total()+fee()),'',draft.customer,draft.phone,draft.method==='Dostava'?draft.street:'',draft.extra||'','Molim vas da potvrdite cenu i vreme.'].filter(Boolean).join('\n')
+  message=['Pronto • '+draft.method,...cart.map(x=>x.q+' × '+label(x)+(detailsOf(x)?' ('+detailsOf(x)+')':'')+' — '+money(subtotal(x))),draft.method+' — '+money(fee()),'Okvirno ukupno '+money(total()+fee()),'',...linesForDriver,pin?'Google Maps · '+pin:'','Molim vas da potvrdite cenu i vreme.'].filter(Boolean).join('\n')
   $('#wa').href='https://wa.me/38169697930?text='+encodeURIComponent(message)
   $('#sms').href='sms:+38169697930'+(/iPhone|iPad/i.test(navigator.userAgent)?'&':'?')+'body='+encodeURIComponent(message)
   $('#copy').textContent='Kopiraj porudžbinu'
