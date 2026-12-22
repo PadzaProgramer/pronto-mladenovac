@@ -30,12 +30,10 @@ function progressInfo(){
 function wireSides(){
  menu.Dodaci.filter(r=>!cart.some(x=>x.n===r[0])).forEach(r=>$('.sides').append(button('＋ '+r[0]+' · '+money(r[1]),()=>{cart.push({n:r[0],q:1,s:0,note:''});basket()})))
 }
-const namedPics={Serbiana:72,Capricciosa:'capricciosa',Vegetariana:'vegetariana','Quattro stagioni':30,Galija:7,Rukola:17,'Šumadinka':46,'Slatka pica':15,Cezar:50,Bolognese:55}
-const samplePics={Pice:[16,25,3,39],Doručak:[37],Paste:[35,23,58],Roštilj:[19,44,67],Piletina:[49],Salate:[50],Dezerti:[60,53,53],Pohovano:[0],Dodaci:[12,0]}
+const namedPics={Serbiana:72,Capricciosa:'capricciosa',Vegetariana:'vegetariana','Quattro stagioni':30,Galija:7,Rukola:17,'Slatka pica':15,Cezar:50,Bolognese:55}
 function picture(n){
- const cat=Object.keys(menu).find(c=>menu[c].some(r=>r[0]===n)),samples=samplePics[cat]
- const id=namedPics[n]??samples[menu[cat].findIndex(r=>r[0]===n)%samples.length]
- return '<div class="dish"><img loading="lazy" src="'+id+'.webp" alt="'+(namedPics[n]?n:'Primer iz ponude')+'">'+(namedPics[n]?'':'<small>Primer iz ponude</small>')+'</div>'
+ const id=namedPics[n]
+ return id?'<div class="dish"><img loading="lazy" src="'+id+'.webp" alt="'+n+'"></div>':''
 }
 function visualMenu(){
  const q=$('#tools input'),filter=$('#tools select'),list=$('#list')
@@ -52,10 +50,10 @@ function visualMenu(){
    if(!recipes[n])return false
    return [true,recommended(n),recipes[n].includes('kulen'),['Tuna','Vegetariana'].includes(n),!recipes[n].includes('jaja'),n!=='Tuna',!recipes[n].includes('pečurke')][filter.selectedIndex]
   })
-  if(category==='Pice')matches.sort(([a],[b])=>Number(recommended(b))-Number(recommended(a))||Number(!!namedPics[b])-Number(!!namedPics[a]))
+  matches.sort(([a],[b])=>Number(recommended(b))-Number(recommended(a))||Number(!!namedPics[b])-Number(!!namedPics[a]))
   list.replaceChildren(...matches.map(row=>{
    const n=row[0],pizza=row.length===4,b=button('',()=>customize(row))
-   if(!namedPics[n])b.className='example'
+   if(!namedPics[n])b.className='textOnly'
    b.innerHTML=picture(n)+'<div class="dishBody"><b>'+n+'</b>'+(recommended(n)?'<em>Preporuka</em>':'')+(['Vegetariana','Tuna'].includes(n)?'<em>Posni sir</em>':'')+(pizza?'<p>'+ingredients(n)+'</p>':'')+'<div>'+tags(n)+'</div><strong>'+(pizza?'od ':'')+money(cost(row,0))+' <i>＋ Dodaj u korpu</i></strong></div>'
    return b
   }))
@@ -68,12 +66,6 @@ function visualMenu(){
  $('#reset').onclick=()=>reset('Pice')
  draw()
 }
-function filmState(active){
- const v=$('.film video')
- if(active&&!reduced)v.play().catch(()=>{})
- else v.pause()
- $('.film').style.animationPlayState=active?'running':'paused'
-}
 function startScene(){
  function hours(){
   const now=localTime(),day=new Date(now.slice(0,10)+'T12:00Z').getUTCDay(),time=now.slice(-5)
@@ -82,7 +74,7 @@ function startScene(){
   $('#hours').classList.toggle('open',open)
  }
  hours();setInterval(hours,30000)
- if(!reduced)addEventListener('scroll',()=>{if(visible)$('.film video').style.translate='0 '+Math.min(scrollY*.09,65)+'px'},{passive:true})
+
 }
 function gallery(){
  const sets={Hrana:[9,12,23,50,17,19,53,7,44,15,55,35,49,70,60,30,6,47,4,22,51,58,69,36,40],Enterijer:[26,27,56,11,45,18],Bašta:[71,21,62,24],Proslave:[25,2,39,13,0,63,67,14]}

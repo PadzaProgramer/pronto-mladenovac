@@ -12,7 +12,7 @@ function schedule(delay=5000){
  clearTimeout(timer)
  pie.style.animationPlayState=paused||!visible||document.hidden||$('dialog[open]')?'paused':'running'
  if(pie.style.animationPlayState==='running')timer=setTimeout(()=>move(1,false),delay)
- filmState(pie.style.animationPlayState==='running')
+ $('.mast').style.setProperty('--scene-state',pie.style.animationPlayState)
 
  stage.setAttribute('aria-label',(paused?'Nastavi':'Pauziraj')+' automatsku smenu pica. Promeni picu prevlačenjem, točkićem ili strelicama.')
 }
