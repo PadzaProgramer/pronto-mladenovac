@@ -5,14 +5,14 @@ const slides=[
 ['Vegetariana','vegetariana','Pelat, posni kačkavalj, pečurke, paprika, paradajz, praziluk, susam, origano i masline.',115,117,-7.8,-8.4]]
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
 let index=0,paused=reduced,timer,lock=0,visible=true
-const pie=$('#pie'),stage=$('.stage')
+const stage=$('.stage')
 $('.seal').style.clipPath='polygon('+Array.from({length:48},(_,i)=>{let a=i*Math.PI/24,r=i%2?46:50;return (50+r*Math.cos(a))+'% '+(50+r*Math.sin(a))+'%'}).join(',')+')'
 slides.forEach(s=>new Image().src=s[1]+'.webp')
 function schedule(delay=5000){
  clearTimeout(timer)
- pie.style.animationPlayState=paused||!visible||document.hidden||$('dialog[open]')?'paused':'running'
- if(pie.style.animationPlayState==='running')timer=setTimeout(()=>move(1,false),delay)
- $('.mast').style.setProperty('--scene-state',pie.style.animationPlayState)
+ const state=paused||!visible||document.hidden||$('dialog[open]')?'paused':'running'
+ if(state==='running')timer=setTimeout(()=>move(1,false),delay)
+ $('.mast').style.setProperty('--scene-state',state)
 
  stage.setAttribute('aria-label',(paused?'Nastavi':'Pauziraj')+' automatsku smenu pica. Promeni picu prevlačenjem, točkićem ili strelicama.')
 }
@@ -24,22 +24,56 @@ function paintPizza(img,[name,id,,w,h,x,y]){
 for(const [selector,delta] of [['.previous',-1],['.next',1]]){
  $(selector).onclick=()=>move(delta)
 }
+// Each pizza keeps its image as it travels through the three positions.
+const discs=slides.map(item=>{
+ const disc=document.createElement('div'),crop=document.createElement('div'),img=new Image()
+ disc.className='pizzaDisc'
+ img.draggable=false
+ paintPizza(img,item)
+ crop.append(img);disc.append(crop);$('.showcase').prepend(disc)
+ return disc
+})
+let phase=0,target=0,frame
+function positionPizzas(value){
+ const narrow=innerWidth<=760
+ const front=[0,0,1],left=narrow?[-54.5,-30.5,.45]:[-49.5,-27.5,.45],
+ right=narrow?[54.5,-15.5,.45]:[50.5,-13.5,.45]
+ const stops=[front,left,right,front]
+ const bends=[[-48,15,.83],[0,-46,.22],[49,10,.83]]
+ discs.forEach((disc,i)=>{
+  const progress=((value-i)%3+3)%3,part=Math.floor(progress),t=progress-part,u=1-t
+  const [x,y,scale]=stops[part].map((start,k)=>u*u*start+2*u*t*bends[part][k]+t*t*stops[part+1][k])
+  disc.style.transform='translate('+x+'%,'+y+'%) scale('+scale+')'
+  disc.style.zIndex=Math.round(scale*100)
+  disc.style.opacity=Math.min(1,.39+scale*.65)
+ })
+}
+function orbitPizzas(dir){
+ cancelAnimationFrame(frame)
+ target+=dir
+ const start=phase,begin=performance.now()
+ function tick(now){
+  const t=Math.max(0,Math.min(1,(now-begin)/900))
+  phase=start+(target-start)*t*t*(3-2*t)
+  positionPizzas(phase)
+  if(t<1)frame=requestAnimationFrame(tick)
+ }
+ if(!dir||reduced){phase=target;positionPizzas(target)}
+ else frame=requestAnimationFrame(tick)
+}
+addEventListener('resize',()=>positionPizzas(phase))
 function move(dir,manual=true){
  index=(index+dir+slides.length)%slides.length
- let [name,,desc]=slides[index],img=$('#pie img')
- if(dir&&!reduced){let prev=img.cloneNode();pie.append(prev);prev.animate([{opacity:1},{opacity:0}],550).finished.then(()=>prev.remove())}
- paintPizza(img,slides[index])
+ const [name,,desc]=slides[index]
+ orbitPizzas(dir)
  for(const [selector,delta] of [['.previous',-1],['.next',1]]){
-  const b=$(selector),item=slides[(index+delta+slides.length)%slides.length]
-  paintPizza(b.firstElementChild,item)
-  b.setAttribute('aria-label','Prikaži picu '+item[0])
-  if(dir&&!reduced)b.firstElementChild.animate([{opacity:.25},{opacity:1}],{duration:450})
+  const item=slides[(index+delta+slides.length)%slides.length]
+  $(selector).setAttribute('aria-label','Prikaži picu '+item[0])
  }
  $('#pizzaTitle').textContent=name;$('#description').textContent=desc;$('#heroTags').innerHTML=tags(name)
-
  if(dir&&!reduced){
- $('.shadow').animate([{transform:'rotate('+(-dir*38)+'deg) scale(.87)',opacity:.95},{transform:'none',opacity:1}],{duration:600,easing:'ease-out'})
- for(let el of [$('#pizzaTitle'),$('#description')])el.animate([{opacity:0,translate:'0 10px'},{opacity:1,translate:'none'}],{duration:400})
+  for(const el of [$('#pizzaTitle'),$('#description'),$('#heroTags')])
+   el.animate([{opacity:.25,translate:'0 6px'},{opacity:1,translate:'none'}],{duration:450})
  }
  schedule(manual?10000:5000)
 }

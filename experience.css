@@ -113,11 +113,9 @@
 .hero .label i{display:none}
 .showcase{grid-area:1/2;position:relative;isolation:isolate;justify-self:center;width:min(32vw,clamp(340px,100svh - 440px,575px));aspect-ratio:1}
 .showcase .stage{width:100%;min-width:0;border-radius:50%}
-.preview{position:absolute;display:block;overflow:hidden;border-radius:50%;width:45%;aspect-ratio:1;opacity:.68;filter:brightness(.85);box-shadow:0 12px 24px #16090077;transition:opacity .3s,filter .3s,scale .35s}
-.preview img{position:absolute;max-width:none;pointer-events:none}
+.preview{position:absolute;z-index:105;border-radius:50%;width:45%;aspect-ratio:1;background:none}
 .preview.previous{left:-22%;top:0}
 .preview.next{right:-23%;top:14%}
-.preview:is(:hover,:focus-visible){opacity:.95;filter:none;scale:1.04}
 .hero .copy{grid-area:2/2;justify-self:center;text-align:center;width:100%;margin:24px 0 0}
 .hero #pizzaTitle{font:400 clamp(36px,3.1vw,56px)/1.12 Anton;color:var(--cream);margin:0 0 8px;letter-spacing:-.02em;text-shadow:0 3px 15px #16090088}
 .hero .copy p{font-size:clamp(14px,1vw,16px);line-height:1.45;max-width:min(100%,34em);min-height:2.9em;margin:0 auto 6px;text-wrap:balance}
@@ -150,3 +148,11 @@
  .preview.previous{left:-27%;top:-3%}
  .preview.next{right:-27%;top:12%}
 }
+
+.pizzaDisc{position:absolute;inset:0;pointer-events:none;filter:drop-shadow(0 12px 12px #13060066);will-change:transform}
+.pizzaDisc>div{position:absolute;inset:0;overflow:hidden;border-radius:50%;animation:turn 95s linear infinite;animation-play-state:var(--scene-state,paused)}
+.pizzaDisc img{position:absolute;max-width:none}
+.showcase .stage{z-index:110}
+.showcase .preview:focus-visible{outline:2px solid var(--cream);outline-offset:4px}
+#grid:has(>button:nth-child(2):last-child){grid-template-columns:repeat(2,1fr);grid-auto-rows:clamp(180px,32vw,470px)}
+#grid:has(>button:nth-child(2):last-child) button{grid-area:auto}

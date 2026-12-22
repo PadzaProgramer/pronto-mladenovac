@@ -77,7 +77,7 @@ function startScene(){
 
 }
 function gallery(){
- const sets={Hrana:[9,12,23,50,17,19,53,7,44,15,55,35,49,70,60,30,6,47,4,22,51,58,69,36,40],Enterijer:[26,27,56,11,45,18],Bašta:[71,21,62,24],Proslave:[25,2,39,13,0,63,67,14]}
+ const sets={Hrana:[9,12,23,50,17,19,53,7,44,15,55,35,49,70,60,30,6,47,4,22,51,58,69,36,40,56,11,45,18],Enterijer:[26,27],Bašta:[71,21,62,24],Proslave:[25,2,39,13,0,63,67,14]}
  const entries=Object.entries(sets).flatMap(([cat,ids])=>ids.map(id=>[id,cat+' · Pronto']))
  const first=[26,12,71,25,56,9,21,53,2,27,50,63]
  const observer=new IntersectionObserver(items=>items.forEach(e=>{if(e.isIntersecting){observer.unobserve(e.target);if(!reduced)e.target.animate([{opacity:.3,translate:'0 16px'},{opacity:1,translate:'none'}],440)}}))
