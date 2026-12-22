@@ -1,0 +1,8 @@
+const menu={
+Pice:[["Margarita","530","900","1.280"],["Funghi","550","920","1.300"],["Vezuvio","550","990","1.360"],["Capricciosa","560","1.040","1.430"],["Tuna","570","1.040","1.430"],["Vegetariana","580","1.040","1.450"],["Quattro stagioni","590","1.090","1.500"],["Alfi","590","1.090","1.620"],["Specijal","600","1.090","1.500"],["Serbiana","600","1.100","1.620"],["Carbonare","600","1.120","1.630"],["Slatka pica","600","920","1.250"],["Galija","610","1.100","1.490"],["Šumadinka","620","1.230","1.650"],["Pizza A la Pronto","630","1.230","1.650"],["Rukola","630","1.190","1.600"],["Quattro Formaggi","640","1.130","1.540"],["Chicken","650","1.200","1.640"],["Satelit (preklopljena)","700","1.380","1.930"]],
+Doručak:[['Pronto doručak',650],['Tost doručak',590],['Omlet sa šunkom',550],['Omlet sa grilovanim povrćem',550],['Omlet sa slaninom',580],['Omlet sa pršutom',640]],
+Paste:[['Carbonara',900],['Bolognese',950],['Četiri vrste sira',950],['Lazanje',980]],
+Roštilj:[['Ćevapi',980],['Kobasica',980],['Rolovani ćevapi u slanini','1.050'],['Gurmanska pljeskavica','1.090'],['Punjena pljeskavica','1.140'],['Ćevapi na kajmaku','1.150'],['Mešano meso','1.200']],
+Piletina:[['Pileći file sa grilovanim povrćem','1.060'],['Pileći file u sosu od pečuraka','1.090'],['Susam piletina','1.090'],['Pileći paketić','1.120'],['Piletina sa gorgonzolom','1.120']],
+Salate:[['Srpska',360],['Šopska',390],['Mešana',390],['Grčka',650],['Tuna',750],['Cezar',850]],
+Dezerti:[['Voćna salata',480],['Palačinke (2 kom.)',780],['Slatka pica (mala)',600],['Slatka pica (srednja)',920],['Slatka pica (velika)','1.250']]};
