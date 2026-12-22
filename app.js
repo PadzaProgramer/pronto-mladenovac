@@ -16,21 +16,34 @@ function schedule(delay=5000){
 
  stage.setAttribute('aria-label',(paused?'Nastavi':'Pauziraj')+' automatsku smenu pica. Promeni picu prevlačenjem, točkićem ili strelicama.')
 }
-function fit(){let h=$('h1');h.style.fontSize='';let ratio=(innerWidth<=760?$('.hero').clientWidth*.99:$('.hero').clientWidth*.465)/h.offsetWidth;if(ratio<1)h.style.fontSize=parseFloat(getComputedStyle(h).fontSize)*ratio+'px'}
+function paintPizza(img,[name,id,,w,h,x,y]){
+ img.src=id+'.webp'
+ img.alt=name
+ img.style.cssText='width:'+w+'%;height:'+h+'%;left:'+x+'%;top:'+y+'%'
+}
+for(const [selector,delta] of [['.previous',-1],['.next',1]]){
+ $(selector).onclick=()=>move(delta)
+}
 function move(dir,manual=true){
  index=(index+dir+slides.length)%slides.length
- let [name,id,desc,w,h,x,y]=slides[index],img=$('#pie img')
+ let [name,,desc]=slides[index],img=$('#pie img')
  if(dir&&!reduced){let prev=img.cloneNode();pie.append(prev);prev.animate([{opacity:1},{opacity:0}],550).finished.then(()=>prev.remove())}
- img.src=id+'.webp';img.alt=name;img.style.cssText='width:'+w+'%;height:'+h+'%;left:'+x+'%;top:'+y+'%'
- $('h1').textContent=name;fit();$('#description').textContent=desc;$('#heroTags').innerHTML=tags(name)
+ paintPizza(img,slides[index])
+ for(const [selector,delta] of [['.previous',-1],['.next',1]]){
+  const b=$(selector),item=slides[(index+delta+slides.length)%slides.length]
+  paintPizza(b.firstElementChild,item)
+  b.setAttribute('aria-label','Prikaži picu '+item[0])
+  if(dir&&!reduced)b.firstElementChild.animate([{opacity:.25},{opacity:1}],{duration:450})
+ }
+ $('#pizzaTitle').textContent=name;$('#description').textContent=desc;$('#heroTags').innerHTML=tags(name)
 
  if(dir&&!reduced){
  $('.shadow').animate([{transform:'rotate('+(-dir*38)+'deg) scale(.87)',opacity:.95},{transform:'none',opacity:1}],{duration:600,easing:'ease-out'})
- for(let el of [$('h1'),$('#description')])el.animate([{opacity:0,translate:'0 10px'},{opacity:1,translate:'none'}],{duration:400})
+ for(let el of [$('#pizzaTitle'),$('#description')])el.animate([{opacity:0,translate:'0 10px'},{opacity:1,translate:'none'}],{duration:400})
  }
  schedule(manual?10000:5000)
 }
-document.fonts.ready.then(fit);window.onresize=fit
+
 new IntersectionObserver(([e])=>{visible=e.isIntersecting;schedule()}).observe(stage)
 document.onvisibilitychange=()=>schedule()
 

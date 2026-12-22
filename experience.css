@@ -103,3 +103,50 @@
 #list .textOnly{align-self:start}
 #list .textOnly .dishBody{gap:9px;padding:21px}
 #list .textOnly strong{padding-top:6px}
+
+/* Naslov i izbor pica */
+.mast .hero{grid-template-columns:45% 55%;grid-template-rows:auto auto;min-height:min(calc(100svh - 136px),990px);padding:clamp(36px,4.5svh,62px) 0;align-content:center}
+.hero .intro{grid-area:1/1/3/2;display:flex;height:auto;align-items:center;justify-content:center;align-self:center;padding-right:9%;gap:16px}
+.hero .intro h1.brand{height:auto;margin:0 0 .15em;order:-1;font:400 min(12.8vw,200px)/1 Lobster;text-transform:none;letter-spacing:0;transform-origin:center;display:block}
+.hero h1.brand small{font-size:.18em;letter-spacing:.4em;margin:.3em 0 0 .6em}
+.hero #hours{margin:0}
+.hero .label i{display:none}
+.showcase{grid-area:1/2;position:relative;isolation:isolate;justify-self:center;width:min(32vw,clamp(340px,100svh - 440px,575px));aspect-ratio:1}
+.showcase .stage{width:100%;min-width:0;border-radius:50%}
+.preview{position:absolute;display:block;overflow:hidden;border-radius:50%;width:45%;aspect-ratio:1;opacity:.68;filter:brightness(.85);box-shadow:0 12px 24px #16090077;transition:opacity .3s,filter .3s,scale .35s}
+.preview img{position:absolute;max-width:none;pointer-events:none}
+.preview.previous{left:-22%;top:0}
+.preview.next{right:-23%;top:14%}
+.preview:is(:hover,:focus-visible){opacity:.95;filter:none;scale:1.04}
+.hero .copy{grid-area:2/2;justify-self:center;text-align:center;width:100%;margin:24px 0 0}
+.hero #pizzaTitle{font:400 clamp(36px,3.1vw,56px)/1.12 Anton;color:var(--cream);margin:0 0 8px;letter-spacing:-.02em;text-shadow:0 3px 15px #16090088}
+.hero .copy p{font-size:clamp(14px,1vw,16px);line-height:1.45;max-width:min(100%,34em);min-height:2.9em;margin:0 auto 6px;text-wrap:balance}
+.hero #heroTags{margin:0 auto 12px;max-width:100%}
+.hero .actions{justify-content:center;font-size:15px;gap:22px}
+.hero .choose{padding:14px 22px}
+.mast::before,.mast::after{background-image:linear-gradient(180deg,#110a04b8,transparent 26%,transparent 50%,#100803df 95%),var(--shade),var(--room)}
+.mast::after{background-image:linear-gradient(180deg,#110a04b8,transparent 26%,transparent 50%,#100803df 95%),var(--shade),var(--garden)}
+@media(max-width:1050px){
+ .hero .actions{font-size:14px;gap:14px}
+ .hero .choose{padding:13px 16px}
+ .hero .intro .label{font-size:11px;gap:8px}
+}
+@media(max-width:760px){
+ .mast .hero{min-height:0;padding:18px 0 25px}
+ .hero .intro{padding:0;gap:4px;margin-bottom:22px}
+ .hero .intro h1.brand{font-size:clamp(62px,10svh,90px);margin-bottom:8px}
+ .hero #hours{font-size:11px}
+ .showcase{width:min(59vw,33svh,330px)}
+ .hero .copy{margin-top:18px}
+ .hero #pizzaTitle{font-size:clamp(30px,4.4svh,40px)}
+ .hero .copy p{font-size:14px;max-width:370px}
+ .hero .actions{font-size:clamp(12px,3.6vw,15px)}
+ .hero .choose{padding:13px}
+}
+.hero .intro{flex-direction:column}.showcase .orbit{pointer-events:none}
+.showcase .stage > *{pointer-events:none}
+.preview{touch-action:manipulation}
+@media(max-width:760px){
+ .preview.previous{left:-27%;top:-3%}
+ .preview.next{right:-27%;top:12%}
+}
