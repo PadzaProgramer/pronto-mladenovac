@@ -48,34 +48,55 @@ function positionPizzas(value){
   disc.style.opacity=Math.min(1,.39+scale*.65)
  })
 }
-function orbitPizzas(dir){
+function orbitPizzas(dir,arrive){
  cancelAnimationFrame(frame)
  target+=dir
  const start=phase,begin=performance.now()
  function tick(now){
-  const t=Math.max(0,Math.min(1,(now-begin)/900))
-  phase=start+(target-start)*t*t*(3-2*t)
+  const t=Math.max(0,Math.min(1,(now-begin)/1200))
+  phase=t===1?target:start+(target-start)*t*t*(3-2*t)
   positionPizzas(phase)
   if(t<1)frame=requestAnimationFrame(tick)
+  else arrive()
  }
- if(!dir||reduced){phase=target;positionPizzas(target)}
+ if(!dir||reduced){phase=target;positionPizzas(target);arrive()}
  else frame=requestAnimationFrame(tick)
 }
 addEventListener('resize',()=>positionPizzas(phase))
-function move(dir,manual=true){
- index=(index+dir+slides.length)%slides.length
- const [name,,desc]=slides[index]
- orbitPizzas(dir)
+function buildDetails(){
+ const container=$('.pizzaDetails')
+ for(const [name,,description] of slides){
+  const panel=document.createElement('div')
+  panel.innerHTML='<h2 class="pizzaName"></h2><p></p><div class="pizzaTags">'+tags(name)+'</div>'
+  panel.children[0].textContent=name
+  panel.children[1].textContent=description
+  container.append(panel)
+ }
+}
+function showDetails(){
+ const panels=$('.pizzaDetails').children
+ const old=$('.pizzaDetails .current')
+ if(old===panels[index])return
+ if(old){
+  old.classList.remove('current')
+  for(const el of old.children)el.removeAttribute('id')
+ }
+ const current=panels[index]
+ current.classList.add('current')
+ ;['pizzaTitle','description','heroTags'].forEach((id,i)=>current.children[i].id=id)
  for(const [selector,delta] of [['.previous',-1],['.next',1]]){
   const item=slides[(index+delta+slides.length)%slides.length]
   $(selector).setAttribute('aria-label','Prikaži picu '+item[0])
  }
- $('#pizzaTitle').textContent=name;$('#description').textContent=desc;$('#heroTags').innerHTML=tags(name)
- if(dir&&!reduced){
-  for(const el of [$('#pizzaTitle'),$('#description'),$('#heroTags')])
-   el.animate([{opacity:.25,translate:'0 6px'},{opacity:1,translate:'none'}],{duration:450})
- }
- schedule(manual?10000:5000)
+ if(old&&!reduced)current.animate([{opacity:.4},{opacity:1}],{duration:180})
+}
+function move(dir,manual=true){
+ clearTimeout(timer)
+ orbitPizzas(dir,()=>{
+  index=((target%slides.length)+slides.length)%slides.length
+  showDetails()
+  schedule(manual?10000:5000)
+ })
 }
 
 new IntersectionObserver(([e])=>{visible=e.isIntersecting;schedule()}).observe(stage)
@@ -262,7 +283,7 @@ function initShop(){
  for(let d of [buy,zoom]){d.querySelector('.close').onclick=()=>d.close();d.onclose=()=>schedule(10000);d.onclick=e=>{if(e.target===d&&!d.matches(':hover'))d.close()}}
  sync()
 }
-initShop();move(0,false);
+initShop();buildDetails();move(0,false);
 
 
 function localTime(){
