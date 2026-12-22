@@ -12,6 +12,7 @@ function schedule(delay=5000){
  clearTimeout(timer)
  pie.style.animationPlayState=paused||!visible||document.hidden||$('dialog[open]')?'paused':'running'
  if(pie.style.animationPlayState==='running')timer=setTimeout(()=>move(1,false),delay)
+ filmState(pie.style.animationPlayState==='running')
 
  stage.setAttribute('aria-label',(paused?'Nastavi':'Pauziraj')+' automatsku smenu pica. Promeni picu prevlačenjem, točkićem ili strelicama.')
 }
@@ -19,11 +20,12 @@ function fit(){let h=$('h1');h.style.fontSize='';let ratio=(innerWidth<=760?$('.
 function move(dir,manual=true){
  index=(index+dir+slides.length)%slides.length
  let [name,id,desc,w,h,x,y]=slides[index],img=$('#pie img')
+ if(dir&&!reduced){let prev=img.cloneNode();pie.append(prev);prev.animate([{opacity:1},{opacity:0}],550).finished.then(()=>prev.remove())}
  img.src=id+'.webp';img.alt=name;img.style.cssText='width:'+w+'%;height:'+h+'%;left:'+x+'%;top:'+y+'%'
  $('h1').textContent=name;fit();$('#description').textContent=desc;$('#heroTags').innerHTML=tags(name)
 
  if(dir&&!reduced){
- $('.shadow').animate([{transform:'rotate('+(-dir*38)+'deg) scale(.87)',opacity:.45},{transform:'none',opacity:1}],{duration:600,easing:'ease-out'})
+ $('.shadow').animate([{transform:'rotate('+(-dir*38)+'deg) scale(.87)',opacity:.95},{transform:'none',opacity:1}],{duration:600,easing:'ease-out'})
  for(let el of [$('h1'),$('#description')])el.animate([{opacity:0,translate:'0 10px'},{opacity:1,translate:'none'}],{duration:400})
  }
  schedule(manual?10000:5000)
@@ -50,12 +52,12 @@ $('.brand').onclick=()=>nav(false)
 $('.mobile').onclick=()=>nav(!$('nav.open'));$('nav').onclick=()=>nav(false)
 function button(name,fn){let b=document.createElement('button');b.textContent=name;b.onclick=fn;return b}
 const buy=$('#buy'),zoom=$('#zoom')
-const photos=[[26,'Sto uz zid od cigle'],[12,'Ručak u Prontu'],[71,'Veče u bašti'],[40,'Pasta'],[19,'Sa roštilja'],[27,'Enterijer picerije'],[60,'Dezert'],[0,'Predjelo']]
+let photos=[]
 let photo=0
 function show(i){photo=(i+photos.length)%photos.length;let [id,alt]=photos[photo];$('#zoom img').src=id+'.webp';$('#zoom img').alt=alt;$('#zoom span').textContent=(photo+1)+' / '+photos.length}
-photos.forEach(([id,alt],i)=>{let b=button('',()=>{show(i);zoom.showModal();schedule()});b.innerHTML='<img loading="lazy" src="'+id+'.webp" alt="'+alt+'">';$('#grid').append(b)})
+
 $('#zoom div button').onclick=()=>show(photo-1);$('#zoom div button:last-child').onclick=()=>show(photo+1);swipe($('#zoom img'),d=>show(photo+d))
-document.onkeydown=e=>{if(e.key==='Escape')nav(false);if(buy.open)return;let d=({ArrowLeft:-1,ArrowRight:1})[e.key];if(d){if(zoom.open)show(photo+d);else if(visible)move(d)}}
+document.onkeydown=e=>{if(e.key==='Escape')nav(false);if($('.reel')||buy.open||e.target.matches('input,select'))return;let d=({ArrowLeft:-1,ArrowRight:1})[e.key];if(d){if(zoom.open)show(photo+d);else if(visible)move(d)}}
 
 const recipes={
 Margarita:'origano, susam',
@@ -86,12 +88,13 @@ function tags(n){
  return (r.includes('kulen')?'<span class="heat">'+(n==='Serbiana'?'🌶 Ljuto · feferoni i kulen':'🌶 Pikantno · kulen')+'</span>':'')+'<span class="alert">Mogući alergeni · '+allergens.join(', ')+'</span>'
 }
 const sizes=['Mala','Srednja','Velika'],panel=$('#panel'),money=v=>v.toLocaleString('de-DE')+' RSD'
+menu.Dodaci=[['Pomfrit 150 g',280],['Domaća lepinja',80],['Kajmak 100 g',400]]
 const products=Object.values(menu).flat(),cost=(row,i)=>Number(String(row[i+1]).replace('.',''))
 let cart=[],draft={method:'Dostava'},lastFocus
-try{cart=JSON.parse(localStorage.getItem('pronto-v2')||'[]').filter(x=>products.some(p=>p[0]===x.n&&Number.isInteger(x.s)&&x.s>=0&&x.s<p.length-1)&&Number.isInteger(x.q)&&x.q>0&&x.q<=99&&typeof x.note==='string')}catch{cart=[]}
+cart=readItems('pronto-v2')
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 function rowOf(x){return products.find(p=>p[0]===x.n)}
-function subtotal(x){return cost(rowOf(x),x.s)*x.q}
+function subtotal(x){return unit(x)*x.q}
 function total(){return cart.reduce((a,x)=>a+subtotal(x),0)}
 function sync(){
  try{localStorage.setItem('pronto-v2',JSON.stringify(cart))}catch{}
@@ -106,38 +109,39 @@ function openPanel(title,body){
 function stepper(q){return '<div class="step"><button aria-label="Smanji količinu" '+(q===1?'disabled':'')+'>−</button><b>'+q+'</b><button aria-label="Povećaj količinu" '+(q===99?'disabled':'')+'>+</button></div>'}
 function wire(el,q,update){el.firstChild.onclick=()=>update(q-1);el.lastChild.onclick=()=>update(q+1)}
 function customize(row,edit=-1){
- const n=row[0],pizza=row.length===4,old=cart[edit],photo=slides.find(s=>s[0]===n)
+ const n=row[0],pizza=row.length===4,old=cart[edit]
  let size=old?.s??(pizza?1:0),qty=old?.q||1
- openPanel(n,(typeof photo?.[1]==='string'?'<div class="pizzaCrop"><img class="cover" src="'+photo[1]+'.webp" alt="'+esc(n)+'"></div>':photo?'<img class="cover" src="'+photo[1]+'.webp" alt="">':'')+(pizza?'<p>'+ingredients(n)+'</p>':'')+tags(n)+'<p class="fine">Ako imaš alergiju, pre poručivanja proveri sastav i moguće tragove alergena sa picerijom na <a href="tel:+38169697930">069 697 930</a>.</p>'+
+ openPanel(n,picture(n)+(pizza?'<p>'+ingredients(n)+'</p>':'')+tags(n)+'<p class="fine">Ako imaš alergiju, pre poručivanja proveri sastav i moguće tragove alergena sa picerijom na <a href="tel:+38169697930">069 697 930</a>.</p>'+
  (pizza?'<b>Veličina</b><div id="sizes">'+sizes.map((s,i)=>'<button>'+s+'<small>'+money(cost(row,i))+'</small></button>').join('')+'</div>':'')+
- '<div class="between"><b>Količina</b><div id="qty"></div></div><label>Napomena za kuhinju<input maxlength="110" id="note" placeholder="Npr. bez maslina" value="'+esc(old?.note)+'"></label><button class="pill" id="add"></button>')
+ tweaks(n,old)+ '<div class="between"><b>Količina</b><div id="qty"></div></div><label>Napomena za kuhinju<input maxlength="110" id="note" placeholder="Npr. bez maslina" value="'+esc(old?.note)+'"></label><button class="pill" id="add"></button>')
  function refresh(){
  all('#sizes button').forEach((b,i)=>{b.setAttribute('aria-pressed',size===i);b.onclick=()=>{size=i;refresh()}})
  $('#qty').innerHTML=stepper(qty);wire($('#qty .step'),qty,v=>{qty=v;refresh()})
- $('#add').textContent=(old?'Sačuvaj':'Dodaj u korpu')+' · '+money(cost(row,size)*qty)
+ $('#add').textContent=(old?'Sačuvaj':'Dodaj u korpu')+' · '+money((cost(row,size)+extraSum(selected()))*qty)
  }
- refresh()
+ all('.tweak input').forEach(b=>b.onchange=refresh);refresh()
  $('#add').onclick=()=>{
- const x={n,s:size,q:qty,note:$('#note').value.trim()}
- const match=cart.find(y=>y.n===n&&y.s===size&&y.note===x.note&&y!==old&&y.q+qty<=99)
+ const x={n,opts:selected(),s:size,q:qty,note:$('#note').value.trim()}
+ const match=cart.find(y=>y.n===n&&JSON.stringify(y.opts||[])===JSON.stringify(x.opts)&&y.s===size&&y.note===x.note&&y!==old&&y.q+qty<=99)
  if(old)cart.splice(edit,1)
  if(match)match.q+=qty;else cart.splice(old?edit:cart.length,0,x)
- basket()
+ basket();if(!reduced)$('#panel article').animate([{opacity:.4,translate:'0 10px'},{opacity:1,translate:'none'}],300)
  }
 }
-function label(x){return x.n+(rowOf(x).length===4?' · '+sizes[x.s].toLowerCase():'')}
+function label(x){return (x.n==='Palačinke (2 kom.)'?'Pohovane palačinke (2 kom.)':x.n)+(rowOf(x).length===4?' · '+sizes[x.s].toLowerCase():'')}
+
 function basket(){
  sync()
- if(!cart.length){openPanel('Tvoja korpa','<p>Korpa je prazna. Izaberi nešto iz naše kuhinje.</p><button class="pill more">Otvori jelovnik</button>')}
+ if(!cart.length){openPanel('Tvoja korpa','<p>Korpa je prazna. Izaberi nešto iz naše kuhinje.</p><button class="pill more">Otvori jelovnik</button>'+repeatButton());wireRepeat()}
  else{
- openPanel('Tvoja korpa',cart.map(x=>'<article><div class="between"><b>'+label(x)+'</b><b>'+money(subtotal(x))+'</b></div>'+(x.note?'<p>'+esc(x.note)+'</p>':'')+'<div class="between">'+stepper(x.q)+'<button class="edit">Izmeni</button><button class="remove">Ukloni</button></div></article>').join('')+
- '<button class="more">＋ Dodaj još iz jelovnika</button><div class="between"><b>Artikli</b><b>'+money(total())+'</b></div><p class="fine">Dostava 200 RSD, besplatna preko 2.000 RSD. Preuzimanje je bez doplate. Cene su okvirne.</p><button class="pill" id="checkout">Nastavi na podatke →</button>')
- all('article').forEach((a,i)=>{
+ openPanel('Tvoja korpa',cart.map(x=>'<article>'+picture(x.n)+'<div class="between"><b>'+label(x)+'</b><b>'+money(subtotal(x))+'</b></div>'+(detailsOf(x)?'<p>'+esc(detailsOf(x))+'</p>':'')+'<div class="between">'+stepper(x.q)+'<button class="edit">Izmeni</button><button class="remove">Ukloni</button></div></article>').join('')+
+ progressInfo()+ '<button class="more">＋ Dodaj još iz jelovnika</button><div class="between"><b>Artikli</b><b>'+money(total())+'</b></div><p class="fine">Dostava 200 RSD, besplatna preko 2.000 RSD. Preuzimanje je bez doplate. Cene su okvirne.</p><button class="pill" id="checkout">Nastavi na podatke →</button>')
+ all('#panel article').forEach((a,i)=>{
  wire(a.querySelector('.step'),cart[i].q,v=>{let top=buy.scrollTop;cart[i].q=v;basket();buy.scrollTop=top})
  a.querySelector('.remove').onclick=()=>{cart.splice(i,1);basket()}
  a.querySelector('.edit').onclick=()=>customize(rowOf(cart[i]),i)
  })
- $('#checkout').onclick=checkout
+ $('#checkout').onclick=checkout;wireSides()
  }
  $('.more').onclick=()=>{buy.close();location.hash='meni';$('#meni').scrollIntoView()}
 }
@@ -147,9 +151,10 @@ function checkout(){
  $('.back').onclick=basket
  const f=$('form'),phone=f.elements.phone
  for(let input of all('form input')){input.value=draft[input.name]||'';input.oninput=()=>{input.setCustomValidity('');draft[input.name]=input.value}}
+ rememberAddress(f)
  function method(m){
  draft.method=m;let delivery=m==='Dostava'
- $('#address').hidden=!delivery;f.elements.street.disabled=!delivery;f.elements.street.required=delivery
+ $('#address').hidden=!delivery;f.elements.street.disabled=!delivery;f.elements.street.required=delivery;$('#rememberRow').hidden=!delivery
  all('.method button').forEach(b=>{b.setAttribute('aria-pressed',m===b.textContent);b.onclick=()=>method(b.textContent)})
  $('#totals').innerHTML='<div class="between">Artikli <b>'+money(total())+'</b></div><div class="between">'+m+'<b>'+money(fee())+'</b></div><div class="between"><b>Ukupno (okvirno)</b><b>'+money(total()+fee())+'</b></div>'
  }
@@ -157,13 +162,13 @@ function checkout(){
  f.onsubmit=e=>{
  e.preventDefault();Object.assign(draft,Object.fromEntries(new FormData(f)))
  if(!/^\+?[0-9]{7,15}$/.test(phone.value.replace(/[\s()-]/g,''))){phone.setCustomValidity('Unesi ispravan broj telefona.');phone.reportValidity();return}
- review()
+ saveAddress(f);review()
  }
 }
 function fee(){return draft.method==='Dostava'&&total()<=2000?200:0}
 function review(){
  const delivery=draft.method==='Dostava'
- const lines=cart.map(x=>'<article class="reviewItem"><div><h3>'+esc(x.n)+'</h3><small>'+(rowOf(x).length===4?sizes[x.s]+' · ':'')+money(cost(rowOf(x),x.s))+' / kom.</small></div><strong></strong>'+(x.note?'<small class="itemNote">'+esc(x.note)+'</small>':'')+stepper(x.q)+'</article>').join('')
+ const lines=cart.map(x=>'<article class="reviewItem"><div><h3>'+esc(x.n)+'</h3><small>'+(rowOf(x).length===4?sizes[x.s]+' · ':'')+money(unit(x))+' / kom.</small></div><strong></strong>'+(detailsOf(x)?'<small class="itemNote">'+esc(detailsOf(x))+'</small>':'')+stepper(x.q)+'</article>').join('')
  const contact=[draft.customer,draft.phone,delivery?draft.street:'',draft.extra?'Napomena · '+draft.extra:''].filter(Boolean).map(esc).join('<br>')
  openPanel('Pregled','<button class="back">← Izmeni podatke</button><section class="receipt">'+lines+'<div id="bill" aria-live="polite"></div></section><div class="contact"><b>'+draft.method+'</b><br>'+contact+'</div><p>Porudžbina još nije poslata. Pošalji poruku u odabranoj aplikaciji i sačekaj potvrdu picerije.</p><a class="pill" id="wa" target="_blank" rel="noopener noreferrer">Otvori WhatsApp ↗</a><div class="between"><a id="sms">Pošalji SMS</a><button id="copy">Kopiraj porudžbinu</button></div><p class="fine">Ako broj nije dostupan na WhatsApp-u, koristi SMS. Slanje SMS-a se može naplaćivati.</p>')
  $('.back').onclick=checkout
@@ -183,7 +188,7 @@ function review(){
   const shipping=fee(),sum=total()
   const status=delivery?(shipping?'Dostava · '+money(shipping):'Besplatna dostava'):'Preuzimanje bez doplate'
   $('#bill').innerHTML='<div class="between">Artikli <b>'+money(sum)+'</b></div><div class="shipping '+(shipping?'paid':'free')+'">'+status+(shipping?'<small>Besplatna za porudžbine preko 2.000 RSD</small>':' · 0 RSD')+'</div><div class="between grand"><b>Ukupno <small>(okvirno)</small></b><strong>'+money(sum+shipping)+'</strong></div>'
-  message=['Pronto • '+draft.method,...cart.map(x=>x.q+' × '+label(x)+(x.note?' ('+x.note+')':'')+' — '+money(subtotal(x))),draft.method+' — '+money(fee()),'Okvirno ukupno '+money(total()+fee()),'',draft.customer,draft.phone,draft.method==='Dostava'?draft.street:'',draft.extra||'','Molim vas da potvrdite cenu i vreme.'].filter(Boolean).join('\n')
+  message=['Pronto • '+draft.method,...cart.map(x=>x.q+' × '+label(x)+(detailsOf(x)?' ('+detailsOf(x)+')':'')+' — '+money(subtotal(x))),draft.method+' — '+money(fee()),'Okvirno ukupno '+money(total()+fee()),'',draft.customer,draft.phone,draft.method==='Dostava'?draft.street:'',draft.extra||'','Molim vas da potvrdite cenu i vreme.'].filter(Boolean).join('\n')
   $('#wa').href='https://wa.me/38169697930?text='+encodeURIComponent(message)
   $('#sms').href='sms:+38169697930'+(/iPhone|iPad/i.test(navigator.userAgent)?'&':'?')+'body='+encodeURIComponent(message)
   $('#copy').textContent='Kopiraj porudžbinu'
@@ -193,18 +198,18 @@ function review(){
   const field=$('#manualCopy')||document.createElement('textarea')
   field.id='manualCopy';field.readOnly=true;field.value=message;field.setAttribute('aria-label','Tekst porudžbine');panel.append(field);field.select()
  }}
- recalculate()
+ all('#wa,#sms,#copy').forEach(el=>el.addEventListener('click',saveItems));recalculate()
 }
 function initShop(){
- menu.Dezerti=menu.Dezerti.slice(0,2).concat([menu.Pice.find(r=>r[0]==='Slatka pica')])
- for(let [cat,rows] of Object.entries(menu)){
- let tab=button(cat,()=>{
- all('#tabs button').forEach(b=>b.setAttribute('aria-pressed',b===tab))
- $('#list').replaceChildren(...rows.map(row=>{let b=button('',()=>customize(row));b.innerHTML='<div class="between"><b>'+row[0]+'</b><strong>'+(row.length>2?'od ':'')+money(cost(row,0))+' <i>＋ Dodaj u korpu</i></strong></div>'+(row.length>2?'<p>'+ingredients(row[0])+'</p>'+tags(row[0]):'');return b}))
- })
- $('#tabs').append(tab)
- }
- $('#tabs button').click()
+ menu.Dezerti=menu.Dezerti.slice(0,3).concat([menu.Pice.find(r=>r[0]==='Slatka pica')])
+ visualMenu();gallery();startScene()
+
+
+
+
+
+
+
  $('.choose').onclick=()=>customize(menu.Pice.find(p=>p[0]===slides[index][0]))
  $('.order').onclick=$('#float').onclick=basket
  for(let d of [buy,zoom]){d.querySelector('.close').onclick=()=>d.close();d.onclose=()=>schedule(10000);d.onclick=e=>{if(e.target===d&&!d.matches(':hover'))d.close()}}
@@ -225,6 +230,7 @@ function reservation(){
  <div id="calendar" hidden></div><small>Utorak – nedelja, 08–23 h</small>
  <div class="pair"><label>Broj gostiju<input type="number" name="guests" min="1" step="1" required placeholder="Npr. 12"></label>
  <label>Povod<select name="occasion"><option>Rođendan</option><option>Porodična proslava</option><option>Poslovna proslava</option><option>Okupljanje</option><option>Drugo</option></select></label></div>
+ <div class="pair"><label>Prostor<select name="venue"><option>Svejedno</option><option>Sala</option><option>Bašta</option></select></label><label>Želja za meni<select name="group"><option>Po dogovoru</option><option>Pice za društvo</option><option>Roštilj i salate</option><option>Posni meni</option></select></label></div>
  <label>Ime i prezime<input required name="person" autocomplete="name" maxlength="80"></label>
  <label>Telefon<input type="tel" required name="phone" autocomplete="tel" maxlength="22" placeholder="06x xxx xxxx"></label>
  <label>Napomena (opciono)<textarea name="notes" rows="2" maxlength="350" placeholder="Npr. spojeni stolovi ili mesto u bašti"></textarea></label>
@@ -250,7 +256,7 @@ function reservation(){
   if(day.getUTCDay()===1)return fail(fields.day,'Ponedeljkom ne radimo. Izaberi drugi datum.')
   if(!data.person.trim())return fail(fields.person,'Unesi svoje ime.')
   if(!/^\+?[0-9]{7,15}$/.test(data.phone.replace(/[\s()-]/g,'')))return fail(fields.phone,'Unesi ispravan broj telefona.')
-  const msg=['Upit za rezervaciju stolova u Prontu',data.occasion,'Datum i vreme: '+data.day.split('-').reverse().join('.')+'. u '+data.time,'Broj gostiju: '+data.guests,data.person.trim(),data.phone,data.notes.trim(),'Da li imate slobodne stolove za ovaj termin?'].filter(Boolean).join('\n')
+  const msg=['Upit za rezervaciju stolova u Prontu',data.occasion,'Datum i vreme: '+data.day.split('-').reverse().join('.')+'. u '+data.time,'Broj gostiju: '+data.guests,'Željeni prostor: '+data.venue,'Predlog menija: '+data.group,data.person.trim(),data.phone,data.notes.trim(),'Da li imate slobodne stolove za ovaj termin?'].filter(Boolean).join('\n')
   r.querySelector('pre').textContent=msg
   r.querySelector('a.pill').href='https://wa.me/38169697930?text='+encodeURIComponent(msg)
   r.querySelector('.textMsg').href='sms:+38169697930'+(/iPhone|iPad/i.test(navigator.userAgent)?'&':'?')+'body='+encodeURIComponent(msg)

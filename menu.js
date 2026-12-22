@@ -4,5 +4,6 @@ Doručak:[['Pronto doručak',650],['Tost doručak',590],['Omlet sa šunkom',550]
 Paste:[['Carbonara',900],['Bolognese',950],['Četiri vrste sira',950],['Lazanje',980]],
 Roštilj:[['Ćevapi',980],['Kobasica',980],['Rolovani ćevapi u slanini','1.050'],['Gurmanska pljeskavica','1.090'],['Punjena pljeskavica','1.140'],['Ćevapi na kajmaku','1.150'],['Mešano meso','1.200']],
 Piletina:[['Pileći file sa grilovanim povrćem','1.060'],['Pileći file u sosu od pečuraka','1.090'],['Susam piletina','1.090'],['Pileći paketić','1.120'],['Piletina sa gorgonzolom','1.120']],
-Salate:[['Srpska',360],['Šopska',390],['Mešana',390],['Grčka',650],['Tuna',750],['Cezar',850]],
-Dezerti:[['Voćna salata',480],['Palačinke (2 kom.)',780],['Slatka pica (mala)',600],['Slatka pica (srednja)',920],['Slatka pica (velika)','1.250']]};
+Salate:[['Srpska',360],['Šopska',390],['Mešana',390],['Grčka',650],['Tuna salata',750],['Cezar',850]],
+Pohovano:[['Palačinke (2 kom.)',780]],
+Dezerti:[['Voćna salata',480],['Palačinke sa džemom (3 kom.)',490],['Palačinke sa Nutellom (3 kom.)',540],['Slatka pica (mala)',600],['Slatka pica (srednja)',920],['Slatka pica (velika)','1.250']]};
