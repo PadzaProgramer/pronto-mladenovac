@@ -1,5 +1,21 @@
 <!doctype html>
-<html lang="sr-Latn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Picerija Pronto | Mladenovac</title><meta name="description" content="Pice iz Pronta u Mladenovcu. Pogledaj jelovnik, izaberi picu i pripremi porudžbinu za dostavu ili preuzimanje."><link rel="stylesheet" href="style.css?v=8"><script defer src="menu.js?v=14"></script><link rel="stylesheet" href="cart.css?v=8"><link rel="stylesheet" href="experience.css?v=14"><script defer src="experience.js?v=14"></script><script defer src="app.js?v=14"></script><script defer src="customer.js?v=19"></script></head>
+<html lang="sr-Latn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Picerija Pronto | Mladenovac</title><meta name="description" content="Pice iz Pronta u Mladenovcu. Pogledaj jelovnik, izaberi picu i pripremi porudžbinu za dostavu ili preuzimanje."><link rel="stylesheet" href="style.css?v=8"><script defer src="menu.js?v=14"></script><link rel="stylesheet" href="cart.css?v=8"><link rel="stylesheet" href="experience.css?v=14"><script defer src="experience.js?v=14"></script><script defer src="app.js?v=14"></script><script defer src="customer.js?v=19"></script><style>
+.mast .winter{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:1;mask-image:linear-gradient(black 72%,transparent 100%)}
+.mast:has(.winter) .bar{border-color:transparent}
+.winter .wire{position:absolute;width:100%;height:60px;stroke:none;overflow:visible}
+.winter .light{animation:prontoGlow 4s ease-in-out infinite alternate}
+.winter .flake{position:absolute;border-radius:50%;background:#fffaf0;box-shadow:0 0 4px #fff9;animation:prontoSnow linear infinite;opacity:var(--alpha)}
+@keyframes prontoGlow{from{opacity:.68}to{opacity:1}}
+@keyframes prontoSnow{
+ 0%{transform:translate(0,-50px);opacity:0}
+ 14%,76%{opacity:var(--alpha)}
+ 48%{transform:translate(16px,0)}
+ 100%{transform:translate(-6px,65px);opacity:0}
+}
+@media(prefers-reduced-motion:reduce){.winter .light,.winter .flake{animation:none}}
+@media print{.winter{display:none}}
+</style>
+</head>
 <body><svg style="display:none" xmlns="http://www.w3.org/2000/svg"><symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h18m-8-8 8 8-8 8"/></symbol><symbol id="phone" viewBox="0 0 24 24"><path d="M4 3h4l2 5-2.5 2.5q2 4 6 6L16 14l5 2v4q0 2-4 1C10 20 4 14 3 7Q2 3 4 3Z"/></symbol><symbol id="bag" viewBox="0 0 24 24"><path d="M4 7h16l1 14H3zM9 10V6a3 3 0 0 1 6 0v4"/></symbol></svg>
 <div class="mast"><header><div class="wrap bar"><a href="#" class="brand">Pronto<small>PICERIJA</small></a><nav><a href="#">Početna</a><a href="#meni">Jelovnik</a><a href="#galerija">Galerija</a><button class="reserve" aria-haspopup="dialog">Proslave</button><a href="#kontakt">Kontakt</a></nav><div class="quick"><div class="phones"><a href="tel:+381118230624">011 8230 624</a><a href="tel:+38169697930">069 697 930</a></div><button class="pill order"><svg><use href="#bag"/></svg>Korpa <span class="count">0</span></button></div><button class="mobile" aria-label="Navigacija" aria-expanded="false">☰</button></div></header>
 <section class="hero wrap" aria-label="Tri pice iz naše peći" aria-roledescription="karusel">
@@ -26,5 +42,45 @@
 <iframe loading="lazy" title="Pronto u Mladenovcu" src="https://www.google.com/maps?q=Pizzeria+Pronto+Mladenovac+Vladimira+Corovica+17&amp;output=embed"></iframe></section></main>
 <footer id="kontakt"><div class="wrap pad"><a class="brand" href="#">Pronto<small>PICERIJA</small></a><div><b>Poseti nas</b>Vladimira Ćorovića 17, Mladenovac<a href="https://www.google.com/maps/search/?api=1&query=Pizzeria+Pronto+Vladimira+Corovica+17+Mladenovac" target="_blank" rel="noopener">Google mape ↗</a></div><div><b>Radno vreme</b>Utorak – nedelja, 08–23 h<br>Ponedeljkom ne radimo</div><div><b>Dostava i rezervacije</b><button class="reserve" aria-haspopup="dialog">Upit za proslavu ↗</button><a href="tel:+381118230624" id="land">011 8230 624</a><a href="tel:+38169697930">069 697 930</a></div></div></footer>
 <button id="float" class="pill" hidden>Vidi korpu</button><dialog id="buy" aria-labelledby="panelTitle"><button class="close" aria-label="Zatvori">×</button><div id="panel"></div></dialog>
-<dialog id="zoom"><button class="close" aria-label="Zatvori">×</button><img alt=""><div><button aria-label="Prethodna fotografija">←</button><span></span><button aria-label="Sledeća fotografija">→</button></div></dialog></body></html>
+<dialog id="zoom"><button class="close" aria-label="Zatvori">×</button><img alt=""><div><button aria-label="Prethodna fotografija">←</button><span></span><button aria-label="Sledeća fotografija">→</button></div></dialog><script>
+(()=>{
+ const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Belgrade'}).format(new Date()).slice(5)
+ if(!window.ResizeObserver||date<'12-01'&&date>'01-14')return
+ const mast=document.querySelector('.mast'),bar=mast.querySelector('.bar')
+ if(!bar)return
+ const decor=document.createElement('div')
+ decor.className='winter'
+ decor.setAttribute('aria-hidden','true')
+ mast.append(decor)
+ function draw(){
+  const w=mast.clientWidth,compact=w<=760,span=w/(compact?2:4),depth=compact?10:16
+  const count=Math.max(4,Math.round(span/(compact?40:56)))
+  let paths='',lights=''
+  for(let n=0;n<Math.round(w/span);n++){
+   const base=span*n
+   paths+='M'+base+' 0q'+span/2+' '+depth*2+' '+span+' 0'
+   for(let j=0;j<count;j++){
+    const t=(j+.5)/count,x=base+t*span,y=4*depth*t*(1-t)
+    if(Math.abs(Math.min(x,w-x)-w*.062)<16)continue
+    const amber=(n+j)%3===0
+    lights+='<g transform="translate('+x+' '+y+') rotate('+((.5-t)*28)+')"><path d="M-1.5 0h3v4h-3z" fill="#876039"/><g class="light" style="animation-delay:-'+((n*3+j*7)%11)/2+'s"><circle cy="7" r="17" fill="url(#bulbGlow)"/><ellipse cy="7" rx="2.6" ry="3.8" fill="'+(amber?'#ffc26b':'#fff3bd')+'"/><ellipse cy="6" rx="1.1" ry="1.9" fill="#fffce5"/></g></g>'
+   }
+  }
+  for(const x of [w*.062,w*.938]){
+   const t=(x%span)/span,y=4*depth*t*(1-t)
+   lights+='<g transform="translate('+x+' '+y+') scale('+(compact ? .78 : 1)+')"><path d="M0 0v17" stroke="#edc07f" stroke-width="1"/><circle cy="27" r="23" fill="url(#bulbGlow)"/><path d="M0 16l3.3 7.1 7.7 1-5.6 5.4 1.4 7.6L0 33.4l-6.8 3.7 1.4-7.6-5.6-5.4 7.7-1Z" fill="#ffcf7d"/><path d="M0 16v11l-11-2.9 7.7-1Z M0 27l11-2.9-5.6 5.4 1.4 7.6Z" fill="#fff2c5"/></g>'
+  }
+  decor.innerHTML='<svg class="wire" style="top:'+(bar.offsetTop+bar.offsetHeight-6)+'px"><defs><radialGradient id="bulbGlow"><stop stop-color="#ffbf52" stop-opacity=".8"/><stop offset="1" stop-color="#ff9c38" stop-opacity="0"/></radialGradient></defs><path d="'+paths+'" stroke="#ac9163" stroke-width="1" opacity=".75"/>'+lights+'</svg>'
+  for(let i=0;i<Math.min(54,Math.round(w/22));i++){
+   const f=document.createElement('span'),size=1.6+(i*17%23)/10
+   const x=i%2?98-(i*43%32):2+(i*23%35)
+   f.className='flake'
+   f.style.cssText='left:'+x+'%;top:'+(22+(i*37%69))+'%;width:'+size+'px;height:'+size+'px;--alpha:'+(.38+i%5*.1)+';animation-duration:'+(6+i%6)+'s;animation-delay:-'+(i*3.71%11)+'s'
+   decor.append(f)
+  }
+ }
+ new ResizeObserver(draw).observe(bar)
+})()
+</script>
+</body></html>
 
