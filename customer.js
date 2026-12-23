@@ -1,0 +1,106 @@
+;(()=>{
+ const hosted=location.hostname==='pronto-telegram-test.pronto-e53.workers.dev'
+ const storage='pronto-customer-test'
+ let key=''
+ function activate(){
+  const invite=new URLSearchParams(location.hash.slice(1)).get('test')
+  if(invite&&/^[0-9a-f]{32}$/.test(invite)){
+   key=invite
+   try{localStorage.setItem(storage,key)}catch{}
+   history.replaceState(null,'',location.pathname+location.search)
+  }else try{key=localStorage.getItem(storage)||''}catch{}
+ }
+ activate()
+ if(!hosted&&!key){window.addEventListener('hashchange',()=>{if(location.hash.startsWith('#test='))location.reload()});return}
+ async function request(path,data){
+  const headers={'Content-Type':'application/json'}
+  if(!hosted)headers['X-Pronto-Test']=key
+  const res=await fetch((hosted?'':'https://pronto-telegram-test.pronto-e53.workers.dev')+'/api/'+path,{
+   method:'POST',headers,credentials:hosted?'same-origin':'omit',referrerPolicy:'no-referrer',
+   body:JSON.stringify(data),signal:AbortSignal.timeout(16000)})
+  if(!res.ok)throw Object.assign(Error(),{status:res.status})
+  return res.json()
+ }
+ function receipt(id,token){
+  openPanel('Porudžbina #'+id,'<p id="orderProgress" role="status">Probna porudžbina je zabeležena. Proveravam slanje restoranu…</p><p class="fine">Test bez pripreme hrane i naplate.</p><button id="okOrder" class="pill">U redu</button>')
+  $('#okOrder').onclick=()=>buy.close()
+  const el=$('#orderProgress')
+  let tries=0
+  async function poll(){
+   if(!buy.open||!el.isConnected)return
+   try{
+    const data=await request('status',{token})
+    el.textContent=data.state==='nova'?(data.sent===1?'Telegram je primio porudžbinu. Čeka se potvrda restorana.':data.sent===-1?'Slanje restoranu nije uspelo. Porudžbina je sačuvana.':'Šaljemo porudžbinu restoranu…'):'Status porudžbine · '+data.label
+    if(['odbijena','otkazana','realizovana'].includes(data.state)||data.sent===-1)return
+   }catch{el.textContent='Porudžbina je sačuvana. Čeka se osvežavanje statusa.'}
+   if(++tries<120)setTimeout(poll,5000)
+   else el.append(' Za novi pregled otvori poslednju porudžbinu u korpi.')
+  }
+  poll()
+ }
+ const originalBasket=basket
+ basket=function(){
+  originalBasket()
+  try{
+   const last=JSON.parse(localStorage.getItem('pronto-receipt-v1'))
+   if(!Number.isSafeInteger(last?.id)||!last.token)return
+   const b=document.createElement('button')
+   b.className='more';b.textContent='Prati porudžbinu #'+last.id
+   b.onclick=()=>receipt(last.id,last.token)
+   panel.append(b)
+  }catch{}
+ }
+function directReview(){
+ const delivery=draft.method==='Dostava'
+ const lines=cart.map(x=>'<article class="reviewItem"><div><h3>'+esc(x.n)+'</h3><small>'+(rowOf(x).length===4?sizes[x.s]+' · ':'')+money(unit(x))+' / kom.</small></div><strong></strong>'+(detailsOf(x)?'<small class="itemNote">'+esc(detailsOf(x))+'</small>':'')+stepper(x.q)+'</article>').join('')
+ const pin=delivery?mapLink(draft.pin):''
+ const linesForDriver=contactLines()
+ const contact=linesForDriver.map(esc).join('<br>')+(pin?'<br><a class="reviewPin" href="'+esc(pin)+'" target="_blank" rel="noopener noreferrer">Otvori lokaciju na Google mapama ↗</a>':'')
+ openPanel('Pregled','<button class="back">← Izmeni podatke</button><section class="receipt">'+lines+'<div id="bill" aria-live="polite"></div></section><div class="contact"><b>'+draft.method+'</b><br>'+contact+'</div><p>Test · Restoran prima artikle i iznos na Telegramu. Bez naplate i pripreme hrane. Kontakt, adresa i napomene ostaju na uređaju.</p><button id="submitOrder" class="pill">Pošalji porudžbinu</button><p role="status" id="orderInfo"></p>')
+ $('.back').onclick=checkout
+ $('#submitOrder').onclick=async()=>{
+  const body=JSON.stringify({testOnly:true,cart:cart.map(({n,q,s,opts})=>({n,q,s,opts})),method:draft.method,total:total()+fee()})
+  const info=$('#orderInfo')
+  const controls=all('#panel button,.close')
+  const locked=controls.map(b=>b.disabled)
+  controls.forEach(b=>b.disabled=true)
+  buy.oncancel=e=>e.preventDefault()
+  info.textContent='Slanje…'
+  try{
+   const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(body)))).join('-')
+   const storageKey='pronto-order-'+fingerprint
+   const token=sessionStorage.getItem(storageKey)||crypto.randomUUID()
+   sessionStorage.setItem(storageKey,token)
+   const {id}=await request('order',{...JSON.parse(body),token})
+   if(!Number.isSafeInteger(id))throw Error()
+   try{localStorage.setItem('pronto-receipt-v1',JSON.stringify({id,token}))}catch{}
+   sessionStorage.removeItem(storageKey)
+   saveItems();cart=[];sync();receipt(id,token)
+  }catch(e){
+   info.textContent=({401:'Ponovo otvori privatni test.',403:'Otvori važeći link za test.',409:'Proveri vezu restorana sa Telegramom.',422:'Cene su promenjene. Osveži stranicu.',429:'Sačekaj minut pa pokušaj ponovo.'})[e.status]||'Prijem nije potvrđen. Pokušaj ponovo bez izmene korpe.'
+  }
+  finally{buy.oncancel=null;controls.forEach((b,i)=>b.disabled=locked[i])}
+ }
+ function recalculate(){
+  sync()
+  all('.reviewItem').forEach((el,i)=>{
+   const x=cart[i],step=el.querySelector('.step')
+   el.querySelector('strong').textContent=money(subtotal(x))
+   step.querySelector('b').textContent=x.q
+   step.firstChild.disabled=x.q<=1
+   step.lastChild.disabled=x.q>=99
+   step.setAttribute('role','group')
+   step.setAttribute('aria-label',label(x))
+   wire(step,x.q,value=>{x.q=value;recalculate()})
+  })
+  const shipping=fee(),sum=total()
+  const status=delivery?(shipping?'Dostava · '+money(shipping):'Besplatna dostava'):'Preuzimanje bez doplate'
+  $('#bill').innerHTML='<div class="between">Artikli <b>'+money(sum)+'</b></div><div class="shipping '+(shipping?'paid':'free')+'">'+status+(shipping?'<small>Besplatna za porudžbine preko 2.000 RSD</small>':' · 0 RSD')+'</div><div class="between grand"><b>Ukupno <small>(okvirno)</small></b><strong>'+money(sum+shipping)+'</strong></div>'
+ }
+ recalculate()
+}
+review = directReview
+
+
+ if(cart.length&&new URLSearchParams(location.search).has('korpa'))basket()
+})()
