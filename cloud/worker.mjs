@@ -74,6 +74,7 @@ async function drain(env){
    if(j.state==='review')text=prefix+'Kupac navodi da je porudžbina realizovana nakon odbijanja. Proveri slučaj · '+j.total+' RSD. Provizija nije knjižena.'
    if(j.state==='otkazana'&&staff)text=prefix+'Kupac je otkazao porudžbinu.'
    if(j.state==='odbijena'&&!staff)text+='\n'+await report(env)
+   if(b.owner===b.restaurant)text=(staff?'🍕 RESTORAN':'📊 VLASNIK')+'\n'+text
    if(!(pending&&(staff||j.state==='late')&&j.current_state!=='nova'))await telegram(token,'sendMessage',{chat_id:b[j.dest],text,...(staff&&pending?{reply_markup:keyboard(j.oid,'nova')}:{})})
    await sql(env,'UPDATE events SET sent=1 WHERE id=?',j.id).run()
   }catch{if(j.attempt>=3)await sql(env,'UPDATE events SET sent=-1 WHERE id=?',j.id).run()}
@@ -113,7 +114,7 @@ async function hook(u,env,b,ctx){
     const current=await sql(env,"SELECT o.state,o.prep_minutes,e.at FROM orders o LEFT JOIN events e ON e.oid=o.id AND e.state=o.state AND e.dest='owner' WHERE o.id=?",o.id).first()
     if(!display||current.state!==o.state)display=current.state
     const detail=display==='choose'?'Izaberite vreme pripreme. Izborom vremena konačno potvrđujete porudžbinu.':estimate(current.prep_minutes,current.at)
-    const text=['TEST · Pronto #'+o.id+' · '+labels[current.state]+' · '+o.total+' RSD','NE PRIPREMATI HRANU',o.summary,detail,current.state==='nova'?locked:current.state==='realizovana'?await privateDetails(env,o.id):''].filter(Boolean).join('\n')
+    const text=[b.owner===b.restaurant?'🍕 RESTORAN':'','TEST · Pronto #'+o.id+' · '+labels[current.state]+' · '+o.total+' RSD','NE PRIPREMATI HRANU',o.summary,detail,current.state==='nova'?locked:current.state==='realizovana'?await privateDetails(env,o.id):''].filter(Boolean).join('\n')
     if(m.text!==text||display==='choose'||action==='back'){
      try{await call('editMessageText',{chat_id:id,message_id:m.message_id,text,reply_markup:keyboard(o.id,display)})}
      catch{result='Proverite status i pokušajte ponovo.'}
@@ -124,9 +125,9 @@ async function hook(u,env,b,ctx){
  }else if(m.text==='/start '+b.code&&b.code&&Date.now()<b.expiry&&id!==b.restaurant){
   const r=await sql(env,'UPDATE bot SET owner=?,code=NULL WHERE id=1 AND owner IS NULL AND code=? AND restaurant IS NOT ?',id,b.code,id).run()
   if(r.meta.changes){await say('Pronto TEST · Povezan je tvoj vlasnički nalog.');ctx.waitUntil(deliverPending(env))}
- }else if((m.text==='/start restoran'||m.text==='/restoran')&&id!==b.owner&&!b.restaurant){
+ }else if((m.text==='/start restoran'||m.text==='/restoran')&&id!==b.owner&&!b.restaurant&&env.PHONE){
   await say('Potvrdi broj restorana. Ovo je test bez pripreme hrane.',{keyboard:[[{text:'Potvrdi broj restorana',request_contact:true}]],resize_keyboard:true,one_time_keyboard:true})
- }else if(m.contact&&!b.restaurant&&id!==b.owner){
+ }else if(m.contact&&!b.restaurant&&env.PHONE&&id!==b.owner){
   if(m.forward_origin||m.contact.user_id!==sender.id||m.contact.phone_number.replace(/\D/g,'').replace(/^00/,'').replace(/^0/,'381')!==env.PHONE)return say('Broj nije potvrđen. Koristi nalog restorana.')
   const r=await sql(env,'UPDATE bot SET restaurant=? WHERE id=1 AND restaurant IS NULL AND owner IS NOT ?',id,id).run()
   if(r.meta.changes)await say('Pronto TEST · Restoran povezan. Ne pripremaj hranu.')
@@ -160,8 +161,8 @@ async function overdue(env){
  SELECT o.id,'late',d.dest,? FROM orders o JOIN protection p ON p.oid=o.id CROSS JOIN (SELECT 'owner' dest UNION ALL SELECT 'restaurant') d
  WHERE o.state='nova' AND o.created<=? AND o.created>?`,Date.now(),Date.now()-180000,Date.now()-86400000).run()
 }
-function waitInfo(row,env){
- if(row.state==='realizovana')return {phone:'+'+env.PHONE}
+function waitInfo(row,env,b){
+ if(row.state==='realizovana'&&env.PHONE&&b.restaurant!==b.owner)return {phone:'+'+env.PHONE}
  if(row.state!=='nova')return {answer:row.answer}
  const age=Date.now()-row.created
  return {waitMs:Math.max(0,180000-age),cancelMs:Math.max(0,300000-age),reminded:!!row.reminded}
@@ -220,7 +221,7 @@ async function route(req,env,ctx){
   const orders=b?(await sql(env,'SELECT o.id,o.total,o.state,o.prep_minutes,(SELECT fee_para FROM pronto_commission WHERE order_id=o.id) AS feePara,max(e.sent=-1) failed,max(e.sent=0) pending FROM orders o JOIN events e ON e.oid=o.id GROUP BY o.id ORDER BY o.id DESC LIMIT 10').all()).results:[]
   if(b?.owner&&orders.some(o=>o.pending)&&login)ctx.waitUntil(deliverPending(env))
   const commission=await sql(env,'SELECT count(*) AS n,coalesce(sum(base_rsd),0) AS base,coalesce(sum(fee_para),0) AS feePara FROM pronto_commission').first()
-  return json({commission,bot:b?.username,owner:!!b?.owner,restaurant:!!b?.restaurant,code:b?.code,orders},200,login?{'Set-Cookie':'__Host-pronto='+session+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=86400'}:{})
+  return json({commission,bot:b?.username,owner:!!b?.owner,restaurant:!!b?.restaurant,dual:!!b?.owner&&b.owner===b.restaurant,code:b?.code,orders},200,login?{'Set-Cookie':'__Host-pronto='+session+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=86400'}:{})
  }
  if(['/api/status','/api/remind','/api/cancel','/api/feedback'].includes(p)){
   const {token,answer}=await body()
@@ -243,7 +244,7 @@ async function route(req,env,ctx){
    await overdue(env);ctx.waitUntil(drain(env))
   }
   const message=row.state==='odbijena'?apology:estimate(row.prep_minutes,row.at)
-  return json({...waitInfo(row,env),id:row.id,state:row.state,label:[row.state==='realizovana'&&row.prep_minutes?'Prihvaćena':labels[row.state],message].filter(Boolean).join(' · '),message,minutes:row.prep_minutes,readyAt:row.prep_minutes&&row.at?row.at+row.prep_minutes*60000:null,sent:row.sent})
+  return json({...waitInfo(row,env,b),id:row.id,state:row.state,label:[row.state==='realizovana'&&row.prep_minutes?'Prihvaćena':labels[row.state],message].filter(Boolean).join(' · '),message,minutes:row.prep_minutes,readyAt:row.prep_minutes&&row.at?row.at+row.prep_minutes*60000:null,sent:row.sent})
  }
  if(p==='/api/order'){
   check(b?.restaurant,409)
@@ -267,7 +268,7 @@ async function route(req,env,ctx){
   const old=await sql(env,'SELECT id,digest,created,state FROM orders WHERE token=?',t).first()
   check(old,429);check(old.digest===d,409)
   ctx.waitUntil(drain(env))
-  return json({id:old.id,...waitInfo(old,env)})
+  return json({id:old.id,...waitInfo(old,env,b)})
  }
  return json({},404)
 }

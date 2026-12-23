@@ -9,7 +9,7 @@
 <form id="connect" hidden><p>Unesi token za <strong>@ProntoMladenovacOrdersBot</strong> iz poruke koju je poslao @BotFather.</p><label>Telegram token<input type=password autocomplete=off required></label><button>Poveži bota</button></form>
 <div id="links" hidden>
 <section><h3>1. Tvoj nalog</h3><p id="owner"></p><a id="start" class="go" target="_blank" rel="noreferrer">Otvori Telegram i izaberi Start</a></section>
-<section><h3>2. Restoran · broj završava na 9218</h3><p id="restaurant"></p><p id="instruction">Na nalogu restorana otvori <strong id="bot"></strong>, pošalji <code>/start restoran</code> i potvrdi svoj broj.</p></section>
+<section><h3>2. Restoran</h3><p id="restaurant"></p><p id="instruction">Na nalogu restorana otvori <strong id="bot"></strong>, pošalji <code>/start restoran</code> i potvrdi svoj broj.</p></section>
 <a class="go" id="shop" href="/prodavnica" hidden>Otvori probnu porudžbinu →</a>
 <section><h3>Probni obračun provizije</h3>
 <p id="base"></p>
@@ -38,7 +38,7 @@ async function refresh(path='/info',body){
  $('owner').textContent=data.owner?'✓ Povezan':'Za dodatna obaveštenja poveži lični Telegram. Restoran može da prima testove i bez ovog koraka.'
  $('start').hidden=data.owner
  if(!data.owner)$('start').href='https://t.me/'+data.bot+'?start='+data.code
- $('restaurant').textContent=data.restaurant?'✓ Povezan':'Čeka potvrdu broja'
+ $('restaurant').textContent=data.dual?'✓ Test · vlasnik i restoran koriste isti Telegram nalog':data.restaurant?'✓ Povezan':'Čeka povezivanje'
  $('instruction').hidden=data.restaurant
  $('bot').textContent='@'+data.bot
  $('shop').hidden=!data.restaurant

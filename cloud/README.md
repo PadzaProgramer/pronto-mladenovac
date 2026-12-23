@@ -1,5 +1,9 @@
 # Pronto · privatni Telegram pilot
 
+## Test sa jednim nalogom
+
+U zajedničkom režimu restaurant i owner u tabeli bot upućuju na isti potvrđeni Telegram nalog. Tajna PHONE je uklonjena. Kupac nema dugme za poziv iz potvrde. Poruka RESTORAN sadrži komande, a VLASNIK prikazuje obaveštenja i proviziju. Za zaseban restoran potrebno je prvo ukloniti vezu restaurant u tabeli bot uz očuvanje owner, podesiti novu tajnu PHONE i potvrditi kontakt novog naloga.
+
 Cloudflare Worker sa D1 bazom, nezavisan od računara, Windows testa i javnog GitHub Pages sajta. Korpa koristi server za prijem probne porudžbine. Cloudflare izvršava webhook za Telegram. SMS je isključen.
 
 Prijava na / zahteva kod iz privatnog kanala. Vlasnik povezuje novog bota sa /newbot iz zvaničnog BotFathera i otvara jednokratni link. Restoran u privatnom razgovoru sa istim botom šalje /start restoran i potvrđuje svoj kontakt. Za test je dovoljan upareni restoran. Obaveštenja vlasniku čekaju njegovu prijavu. Na /prodavnica koristi test podatke. Podrazumevano kontakt, adresa i slobodne napomene ostaju na uređaju. Kupac može izričito da uključi slanje unetih podataka na pregledu. Probne porudžbine ne pripremati. Izbor realizacije potvrđuje samo status, bez dokaza o naplati.
@@ -10,7 +14,7 @@ Na nalogu restorana odaberi Prihvati pa vreme pripreme. Izbor termina je konača
 
 Iz korena projekta sa Node 24 pokrenuti `node cloud/test.mjs`. Test kreira privremeni modul u /tmp/pronto-worker.mjs i koristi SQLite u memoriji i simuliran Telegram. Samostalna priprema modula je `node cloud/build.mjs`. Produkcijski podaci se ne koriste.
 
-Worker koristi DB vezu ka izolovanoj D1 bazi sa cloud/schema.sql. Tajne CUSTOMER (zaseban ključ za test kupca), ACCESS, KEY (32 ili više nasumičnih ASCII znakova), HOOK i PHONE (međunarodne cifre bez znaka plus) ostaju u Cloudflare-u. Rotacija KEY zahteva prethodnu migraciju šifrovanog tokena, a promena HOOK ponovno podešavanje webhooka. Ne objavljivati pristupni kod, token ili link za uparivanje. Pre stvarnog puštanja proveriti ceo tok sa oba Telegram naloga, dogovoriti politiku čuvanja, zaštitu javne korpe, način potvrde plaćanja i rezervni kanal.
+Worker koristi DB vezu ka izolovanoj D1 bazi sa cloud/schema.sql. Tajne CUSTOMER (zaseban ključ za test kupca), ACCESS, KEY (32 ili više nasumičnih ASCII znakova), i HOOK ostaju u Cloudflare-u. Rotacija KEY zahteva prethodnu migraciju šifrovanog tokena, a promena HOOK ponovno podešavanje webhooka. Ne objavljivati pristupni kod, token ili link za uparivanje. Pre stvarnog puštanja proveriti ceo tok sa oba Telegram naloga, dogovoriti politiku čuvanja, zaštitu javne korpe, način potvrde plaćanja i rezervni kanal.
 
 Za probu iz sačuvane korpe na GitHub Pages koristi privatni link sa parametrom korpa=1 i fragmentom test koji sadrži CUSTOMER. Pristup kupca ne daje administratorska prava. Stranica uklanja fragment i pamti pristup u istom pregledaču. Bez poziva prethodni javni tok ostaje aktivan.
 
