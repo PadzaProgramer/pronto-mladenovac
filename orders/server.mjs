@@ -68,9 +68,9 @@ export function service(file,env={},send=fetch){
  function log(id,state,amount){
   const now=Date.now()
   const event=sql('INSERT INTO events(oid,state,at,amount) VALUES(?,?,?,?)').run(id,state,now,amount).lastInsertRowid
-  for(const channel of ['telegram','sms']){
-   if(channel==='sms'&&state==='prihvacena')continue
-   const enabled=channel==='sms'?env.SMS_ENABLED==='yes':env.TELEGRAM_ENABLED==='yes'
+  for(const channel of ['telegram','restoran']){
+   if(channel==='restoran'&&(!env.RESTAURANT_CHAT||state!=='nova'))continue
+   const enabled=env.TELEGRAM_ENABLED==='yes'
    sql('INSERT INTO jobs(event,channel,status,due) VALUES(?,?,?,?)').run(event,channel,enabled?'pending':'off',now)
   }
  }
@@ -115,19 +115,37 @@ export function service(file,env={},send=fetch){
   let status='uncertain'
   try{
    const time=new Date(job.at).toLocaleString('sv-SE',{timeZone:'Europe/Belgrade'})
-   const text='Pronto | sajt #'+oid+' | '+state+' | '+(state==='realizovana'?'naplaceno ':'iznos ')+amount+' RSD | '+time
+   let text=(env.TEST_MODE?'TEST - NE PRIPREMATI | ':'')+'Pronto | sajt #'+oid+' | '+state+' | '+(state==='realizovana'?'naplaceno ':'iznos ')+amount+' RSD | '+time
+   if(channel==='restoran'){
+    const row=sql('SELECT state,data FROM orders WHERE id=?').get(oid)
+    if(row.state!=='nova'){
+     sql("UPDATE jobs SET status='skipped' WHERE event=? AND channel=?").run(event,channel)
+     return true
+    }
+    const order=JSON.parse(row.data)
+    text+='\n'+order.method+'\n'+order.items.map(x=>x.q+' x '+x.name).join('\n')+'\nDetalji i ishod u panelu Prijem.'
+   }
    const sms=channel==='sms'
+   if(sms&&(env.SMS_ENABLED!=='yes'||env.TEST_MODE)){
+    sql("UPDATE jobs SET status='off' WHERE event=? AND channel=?").run(event,channel)
+    return true
+   }
    const url=sms?'https://api.twilio.com/2010-04-01/Accounts/'+env.TWILIO_SID+'/Messages.json':'https://api.telegram.org/bot'+env.TELEGRAM_TOKEN+'/sendMessage'
    const res=await send(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),
     headers:sms?{Authorization:'Basic '+Buffer.from(env.TWILIO_SID+':'+env.TWILIO_TOKEN).toString('base64')}:{},
-    body:new URLSearchParams(sms?{To:env.OWNER_PHONE,From:env.TWILIO_FROM,Body:text}:{chat_id:env.OWNER_CHAT,text})})
+    body:new URLSearchParams(sms?{To:env.OWNER_PHONE,From:env.TWILIO_FROM,Body:text}:{chat_id:channel==='restoran'?env.RESTAURANT_CHAT:env.OWNER_CHAT,text})})
    if(res.status===429)status=tries<3?'pending':'failed'
    else if(res.ok){
     const data=await res.json()
     status=(sms?data.sid&& !['failed','undelivered'].includes(data.status):data.ok)?'accepted':'failed'
    }else if(res.status<500)status='failed'
   }catch{}
-  sql('UPDATE jobs SET status=?,tries=tries+1,due=? WHERE event=? AND channel=?').run(status,Date.now()+60000*2**tries,event,channel)
+  transaction(()=>{
+   if(channel==='telegram'&&['failed','uncertain'].includes(status)&&env.SMS_ENABLED==='yes'&&!env.TEST_MODE&&state!=='prihvacena'){
+    sql("INSERT OR IGNORE INTO jobs(event,channel,status,due) VALUES(?,'sms','pending',?)").run(event,Date.now())
+   }
+   sql('UPDATE jobs SET status=?,tries=tries+1,due=? WHERE event=? AND channel=?').run(status,Date.now()+60000*2**tries,event,channel)
+  })
   return true
  }
  const server=createServer(async(req,res)=>{
@@ -154,6 +172,15 @@ export function service(file,env={},send=fetch){
    }
    const name=path==='/'?'index.html':path==='/prijem'?'orders/staff.html':path.slice(1)
    check(['index.html','orders/staff.html','app.js','experience.js','menu.js','style.css','experience.css','cart.css'].includes(name)||/^[\w.-]+\.(webp|jpg|png|svg|mp4|woff2)$/.test(name),404)
+   if(env.TEST_MODE&&/\.(webp|jpg|png|svg|mp4|woff2)$/.test(name)){
+    res.writeHead(302,{Location:'https://padzaprogramer.github.io/pronto-mladenovac/'+name})
+    return res.end()
+   }
+   if(env.TEST_MODE&&name==='index.html'){
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'})
+    res.end(read(name).toString().replace('<body>','<body><div style="background:#831a12;color:white;text-align:center;padding:12px">TEST · Samo korpa · Bez stvarne pripreme hrane</div>'))
+    return
+   }
    const bytes=name==='app.js'?Buffer.concat([read(name),Buffer.from('\n;\n'),read('orders/checkout.js')]):read(name)
    res.setHeader('Content-Type',({html:'text/html; charset=utf-8',js:'text/javascript',css:'text/css',mp4:'video/mp4',svg:'image/svg+xml',woff2:'font/woff2',jpg:'image/jpeg'})[name.split('.').pop()]||'image/'+name.split('.').pop())
    res.end(bytes)

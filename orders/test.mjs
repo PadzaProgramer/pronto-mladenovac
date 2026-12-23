@@ -29,8 +29,8 @@ test('Ishod i naplata',async()=>{
   assert.equal((await post('status',{id:1,state,paid})).status,status)
  }
  while(await drain()){}
- assert.equal(requests.length,5)
- assert.equal(requests.filter(([url])=>url.includes('twilio')).length,2)
+ assert.equal(requests.length,3)
+ assert.equal(requests.filter(([url])=>url.includes('twilio')).length,0)
  assert.ok(requests.every(([,body])=>!body.match(/Primer|0600000000/)))
  assert.ok(requests.at(-1)[1].includes('naplaceno 1300'))
  assert.equal((await (await post('list')).json())[0].paid,1300)
@@ -41,7 +41,7 @@ test('Odbijanje, otkazivanje i besplatna dostava',async()=>{
   assert.equal((await post('status',{id,state})).status,200)
  }
  while(await drain()){}
- assert.equal(requests.length,13)
+ assert.equal(requests.length,7)
 })
 test('Ograničenje servisa i neizvestan ishod slanja',async()=>{
  const mock=service(':memory:',env,async url=>{if(url.includes('twilio'))throw Error();return new Response('',{status:429})})
@@ -49,4 +49,38 @@ test('Ograničenje servisa i neizvestan ishod slanja',async()=>{
  while(await mock.drain()){}
  assert.deepEqual(mock.db.prepare('SELECT status FROM jobs ORDER BY channel').all().map(x=>x.status),['uncertain','pending'])
  mock.db.close()
+})
+import {pairing} from './telegram.mjs'
+test('Privatni nalog i potvrda kontakta restorana',async()=>{
+ const config={}
+ const pair=pairing('0660000000','abc',config,async()=>{})
+ const msg=(id,text,phone,user_id=id)=>({from:{id},chat:{type:'private',id},text,contact:phone?{phone_number:phone,user_id}:undefined})
+ await pair(msg(1,'/start abc'))
+ await pair(msg(2,'/start abc'))
+ assert.equal(config.OWNER_CHAT,1)
+ await pair(msg(2,'/start restoran'))
+ await pair(msg(2,null,'381660000000',3))
+ await pair({...msg(2,null,'381660000000'),forward_origin:{}})
+ await pair(msg(2,null,'381661111111'))
+ assert.equal(config.RESTAURANT_CHAT,undefined)
+ await pair(msg(2,null,'+381660000000'))
+ assert.equal(config.RESTAURANT_CHAT,2)
+})
+test('Telegram za oba naloga, SMS samo pri grešci i van testa',async()=>{
+ for(const [fail,mode,count] of [[false,true,0],[true,true,0],[false,false,0],[true,false,1]]){
+  const calls=[]
+  const pilot=service(':memory:',{...env,RESTAURANT_CHAT:222,TEST_MODE:mode},async(url,req)=>{
+   const chat=req.body.get('chat_id')
+   calls.push(chat)
+   return fail&&chat==='test'?new Response('',{status:403}):Response.json({ok:true,sid:'sms'})
+  })
+  pilot.server.listen(0,'127.0.0.1')
+  await new Promise(resolve=>pilot.server.once('listening',resolve))
+  const result=await fetch('http://127.0.0.1:'+pilot.server.address().port+'/api/order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(order)})
+  assert.ok(result.ok)
+  while(await pilot.drain()){}
+  assert.ok(calls.includes('test')&&calls.includes('222'))
+  assert.equal(calls.filter(x=>!x).length,count)
+  pilot.server.close();pilot.db.close()
+ }
 })

@@ -49,3 +49,14 @@ function directReview(){
  recalculate()
 }
 review = directReview
+
+// The local pilot must not open real external ordering or telephone links.
+if(location.hostname==='127.0.0.1'){
+ document.addEventListener('click',e=>{
+  const a=e.target.closest('a')
+  if(a&&/^(tel:|sms:|https:\/\/wa\.me\/)/i.test(a.href)){
+   e.preventDefault();e.stopImmediatePropagation()
+   alert('Test koristi samo korpu i Telegram.')
+  }
+ },true)
+}

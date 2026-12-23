@@ -16,12 +16,14 @@ node orders/server.mjs
 
 Prodavnica je na http://127.0.0.1:8787/ a panel na http://127.0.0.1:8787/prijem . Za panel unesi privremeni ključ iz terminala. Koristi izmišljene podatke. PORT menja port, PRONTODB bira lokaciju baze van javnog direktorijuma (podrazumevano ~/pronto.sqlite). Za test bez čuvanja koristi PRONTODB=:memory:.
 
-## Obaveštenja vlasniku
+## Telegram test
 
-Oba kanala su podrazumevano isključena. Postavke uneti u upravljač tajni procesa van repozitorijuma. Za Telegram pokrenuti privatni razgovor sa botom preko Start. TELEGRAM_TOKEN i OWNER_CHAT su token bota i ID privatnog razgovora. TELEGRAM_ENABLED=yes uključuje sve statuse. SMS_ENABLED=yes uključuje novu porudžbinu i završni ishod preko Twilio. Potrebni su TWILIO_SID, TWILIO_TOKEN, TWILIO_FROM i OWNER_PHONE u međunarodnom formatu. Pre uključivanja proveriti pošiljaoca, dozvole za zemlju, cenu i limit potrošnje. Stari isključeni događaji se ne šalju retroaktivno.
+Zaseban test bot iz @BotFather bez webhooka i drugih procesa za getUpdates. Za Windows x64 koristi privatni paket sa START.bat ili pokreni node orders/telegram.mjs uz TELEGRAM_TOKEN i RESTAURANT_PHONE iz privatnog okruženja. Lokalni fajl restoran.txt je alternativa za broj. Ne objavljivati tajne, broj ni link vlasnika.
 
-Panel osvežava najviše 200 porudžbina na pet sekundi sa prioritetom aktivnih. Potvrda naplate je izjava osoblja i može se razlikovati od okvirnog iznosa. Bez integracije sa kasom nema nezavisnog dokaza. Kontakt i napomene se uklanjaju iz zapisa pri zatvaranju. Broj, stavke, iznosi, istorija i stanja slanja ostaju u bazi. Status accepted znači da je servis prihvatio zahtev. Kod 429 se ponavlja uz odlaganje, neizvestan ishod zahteva ručnu proveru kod servisa zbog rizika duplog slanja.
+Vlasnik otvara jednokratni link. Restoran šalje /start restoran i potvrđuje sopstveni kontakt. Posle povezivanja oba naloga server sluša samo na 127.0.0.1, koristi privremenu bazu i ispisuje adresu prodavnice i ključ za /prijem. Restoran dobija sažetak nove porudžbine. Vlasnik dobija sve promene. Ishod unosi osoblje u panelu. Telegram poruke ostaju posle gašenja. SMS je u ovom režimu uvek isključen.
 
-## Pre javne upotrebe
+## Trajni server
 
-Obezbediti HTTPS i privatni pristup panelu, pojedinačne naloge osoblja, ograničenja po izvoru i zaštitu od lažnih porudžbina pre plaćenog SMS-a. Definisati čuvanje podataka, rezervne kopije i brisanje nezatvorenih starih naloga za dostavu. Testirati stvarne kanale uz odobrenje i proveriti prijem na telefonu. Ne koristiti GitHub Pages kao server za API. Pri promeni strukture menu.js, experience.js ili app.js ponoviti testove jer server koristi definicije cena i dodataka iz tih datoteka.
+TELEGRAM_ENABLED=yes zahteva TELEGRAM_TOKEN i OWNER_CHAT. RESTAURANT_CHAT je odvojeni, prethodno potvrđeni chat restorana. SMS_ENABLED=yes uz TWILIO_SID, TWILIO_TOKEN, TWILIO_FROM i OWNER_PHONE omogućava rezervni SMS vlasniku samo za novi i konačni status posle neuspeha ili neizvesnog odgovora Telegrama. Izostanak čitanja poruke ne aktivira SMS. Pre aktivacije proveriti cenu i limite. Kod 429 se ponavlja uz odlaganje. Prihvaćen zahtev ne dokazuje čitanje ili naplatu.
+
+Pre javne upotrebe obezbediti HTTPS, privatni pristup panelu, pojedinačne naloge, zaštitu od zloupotrebe i lažnih porudžbina, pravila čuvanja podataka i rezervne kopije. Proveriti prijem na telefonu. Posle promene strukture menu.js, experience.js ili app.js ponoviti testove.
