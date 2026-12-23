@@ -7,6 +7,7 @@ const db=new DatabaseSync(':memory:')
 db.exec(readFileSync('cloud/schema.sql','utf8'))
 db.exec(readFileSync('cloud/002-prep.sql','utf8'))
 db.exec(readFileSync('cloud/003-commission.sql','utf8'))
+db.exec(readFileSync('cloud/004-pronto-rate.sql','utf8'))
 const env={DB:{prepare(q){return {bind(...p){let s=db.prepare(q);return {first:()=>s.get(...p),run:()=>({meta:s.run(...p)}),all:()=>({results:s.all(...p)})}}}}},KEY:'x'.repeat(32),ACCESS:'demo',PHONE:'381660000000',HOOK:'secret'}
 const tasks=[],calls=[]
 global.fetch=async(url,opt)=>{
@@ -58,7 +59,7 @@ await cb(2,'prep45')
 assert.equal(acceptedState(),'realizovana')
 function acceptedState(){return db.prepare('SELECT state FROM orders WHERE id=1').get().state}
 assert.deepEqual(lastButtons(),[])
-assert.deepEqual((await req('/info')).commission,{n:1,base:1100})
+assert.deepEqual((await req('/info')).commission,{n:1,base:1100,feePara:11000})
 await cb(2,'prep30')
 const accepted=await req('/api/status',{token:order.token})
 assert.equal(accepted.minutes,45)
@@ -106,7 +107,7 @@ await cb(2,'odbijena',status.id)
 const rejected=await customer('/api/status',{token:sample.token})
 assert.match(rejected.message,/Izvinjavamo se/)
 assert.equal(rejected.minutes,null)
-assert.deepEqual((await req('/info')).commission,{n:1,base:1100})
+assert.deepEqual((await req('/info')).commission,{n:1,base:1100,feePara:11000})
 for(const minutes of [30,45,60,90]){
  const token=crypto.randomUUID()
  const {id}=await customer('/api/order',{...sample,token})
@@ -119,7 +120,13 @@ for(const minutes of [30,45,60,90]){
 }
 console.log('OK · 30/45/60/90, styles, back, rejection, duplicate, invalid and unauthorized actions')
 
-assert.deepEqual((await req('/info')).commission,{n:5,base:1100+7990*4})
+assert.deepEqual((await req('/info')).commission,{n:5,base:33060,feePara:330600})
 assert.equal(db.prepare("SELECT count(*) n FROM events WHERE state='prihvacena'").get().n,0)
 assert.equal(db.prepare("SELECT count(*) n FROM commission_entries WHERE order_id=1").get().n,1)
 console.log('Commission, duplicate clicks, rejection and terminal state OK')
+
+assert.equal(db.prepare('SELECT fee_para FROM pronto_commission WHERE base_rsd=7990').get().fee_para,79900)
+assert.ok(calls.some(c=>c.chat_id==='1'&&c.text?.includes('Provizija 10% · 110 RSD')))
+assert.ok(!calls.some(c=>c.chat_id==='2'&&c.text?.includes('Provizija')))
+assert.equal((await req('/info')).orders.find(o=>o.id===status.id).feePara,null)
+console.log('OK · 7990 RSD / 799 RSD, owner only, no rejected fee')

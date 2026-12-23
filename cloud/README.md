@@ -16,8 +16,8 @@ Za probu iz sačuvane korpe na GitHub Pages koristi privatni link sa parametrom 
 
 ## Vreme pripreme i poruka kupcu
 
-Nakon schema.sql primeni 002-prep.sql i zatim 003-commission.sql jednom po bazi. Postojeće porudžbine nemaju naknadno upisano vreme pripreme. Prihvati prvo otvara izbor vremena. Tek izbor 30, 45, 60 ili 90 minuta zaključuje porudžbinu kao realizovanu i čuva procenu, računatu od trenutka izbora u zoni Europe/Belgrade. Procena se odnosi na završetak pripreme. Odbij prikazuje kupcu izvinjenje na sajtu. Pregledač obnavlja praćenje na istom uređaju do 24 sata. Slanje kupcu van sajta nije aktivno.
+Nakon schema.sql primeni 002-prep.sql, 003-commission.sql i 004-pronto-rate.sql redom jednom po bazi. Postojeće porudžbine nemaju naknadno upisano vreme pripreme. Prihvati prvo otvara izbor vremena. Tek izbor 30, 45, 60 ili 90 minuta zaključuje porudžbinu kao realizovanu i čuva procenu, računatu od trenutka izbora u zoni Europe/Belgrade. Procena se odnosi na završetak pripreme. Odbij prikazuje kupcu izvinjenje na sajtu. Pregledač obnavlja praćenje na istom uređaju do 24 sata. Slanje kupcu van sajta nije aktivno.
 
 ## Probni obračun
 
-Pri izboru vremena D1 okidač u istoj transakciji beleži ukupni iznos sa dostavom u commission_entries. Primarni ključ je ID porudžbine. Istorijski testovi bez izabranog vremena ostaju van obračuna. Privatni pregled prikazuje zbir svih uključenih porudžbina i simulaciju na osnovu unetog procenta. Procenat se ne čuva. Konačni status potvrđuje odluku restorana, bez provere isporuke ili uplate.
+Pri izboru vremena D1 okidač u istoj transakciji beleži ukupni iznos sa dostavom u commission_entries. Primarni ključ je ID porudžbine. Istorijski testovi bez izabranog vremena ostaju van obračuna. Pronto ima fiksnu stopu od 10%. Ivan je odgovoran za sajt i reklamiranje restorana. Svaka stavka čuva stopu, a pogled pronto_commission iz osnovice u celim dinarima računa proviziju u parama. Privatni pregled prikazuje zbir i proviziju po porudžbini. Konačni status potvrđuje odluku restorana, bez provere isporuke ili uplate.

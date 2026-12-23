@@ -40,7 +40,7 @@ function estimate(min,accepted){
 }
 const apology='Izvinjavamo se, trenutno ne možemo da prihvatimo vašu porudžbinu. Hvala vam na razumevanju. Picerija Pronto'
 async function drain(env){
- const jobs=await sql(env,`SELECT e.*,o.prep_minutes,o.summary,o.total,o.state AS current_state FROM events e JOIN orders o ON o.id=e.oid
+ const jobs=await sql(env,`SELECT e.*,c.fee_para,c.rate_percent,o.prep_minutes,o.summary,o.total,o.state AS current_state FROM events e JOIN orders o ON o.id=e.oid LEFT JOIN pronto_commission c ON c.order_id=o.id
  WHERE e.sent=0 AND (e.dest='restaurant' OR EXISTS(SELECT 1 FROM bot WHERE owner IS NOT NULL)) AND e.due<=? AND NOT EXISTS(SELECT 1 FROM events p WHERE p.oid=e.oid AND p.dest=e.dest AND p.id<e.id AND p.sent=0)
  ORDER BY e.id LIMIT 8`,Date.now()).all()
  if(!jobs.results.length)return
@@ -50,7 +50,7 @@ async function drain(env){
   const claim=await sql(env,'UPDATE events SET due=?,attempt=attempt+1 WHERE id=? AND sent=0 AND due<=? AND attempt=?',now+60000,j.id,now,j.attempt).run()
   if(!claim.meta.changes)return
   const staff=j.dest==='restaurant'
-  const text='TEST · Pronto #'+j.oid+' · '+labels[j.state]+' · '+j.total+' RSD\n'+(staff?'NE PRIPREMATI HRANU\n'+j.summary:'Probna porudžbina preko sajta')+(j.state==='realizovana'&&j.prep_minutes?'\n'+estimate(j.prep_minutes,j.at)+'\nOsnovica za proviziju: '+j.total+' RSD':'')
+  const text='TEST · Pronto #'+j.oid+' · '+labels[j.state]+' · '+j.total+' RSD\n'+(staff?'NE PRIPREMATI HRANU\n'+j.summary:'Probna porudžbina preko sajta')+(!staff&&j.state==='realizovana'&&j.fee_para!=null?'\n'+estimate(j.prep_minutes,j.at)+'\nOsnovica za proviziju: '+j.total+' RSD\nProvizija '+j.rate_percent+'% · '+(j.fee_para/100).toLocaleString('sr-Latn-RS')+' RSD':'')
   try{
    if(!staff||j.current_state==='nova')await telegram(token,'sendMessage',{chat_id:b[j.dest],text,...(staff?{reply_markup:keyboard(j.oid,j.state)}:{})})
    await sql(env,'UPDATE events SET sent=1 WHERE id=?',j.id).run()
@@ -159,8 +159,8 @@ async function route(req,env,ctx){
    await sql(env,'UPDATE bot SET code=?,expiry=? WHERE id=1 AND owner IS NULL AND expiry<?',random(),Date.now()+900000,Date.now()).run()
    b=await config(env)
   }
-  const orders=b?(await sql(env,'SELECT o.id,o.total,o.state,o.prep_minutes,(SELECT base_rsd FROM commission_entries WHERE order_id=o.id) AS basis,max(e.sent=-1) failed,max(e.sent=0) pending FROM orders o JOIN events e ON e.oid=o.id GROUP BY o.id ORDER BY o.id DESC LIMIT 10').all()).results:[]
-  const commission=await sql(env,'SELECT count(*) AS n,coalesce(sum(base_rsd),0) AS base FROM commission_entries').first()
+  const orders=b?(await sql(env,'SELECT o.id,o.total,o.state,o.prep_minutes,(SELECT fee_para FROM pronto_commission WHERE order_id=o.id) AS feePara,max(e.sent=-1) failed,max(e.sent=0) pending FROM orders o JOIN events e ON e.oid=o.id GROUP BY o.id ORDER BY o.id DESC LIMIT 10').all()).results:[]
+  const commission=await sql(env,'SELECT count(*) AS n,coalesce(sum(base_rsd),0) AS base,coalesce(sum(fee_para),0) AS feePara FROM pronto_commission').first()
   return json({commission,bot:b?.username,owner:!!b?.owner,restaurant:!!b?.restaurant,code:b?.code,orders},200,login?{'Set-Cookie':'__Host-pronto='+session+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=86400'}:{})
  }
  if(p==='/api/status'){
