@@ -43,3 +43,9 @@ Probni pragovi za Pronto uključuju žuti signal od 10% i crveni od 20% uz najma
 ## Potvrda izmene poruke
 
 Od migracije 006 privatni pregled prikazuje prvu potvrđenu izmenu poruke koja sadrži kontakt. Worker proverava razgovor, identifikator poruke i vraćeni tekst. Tabela contact_disclosures sadrži samo brojeve porudžbine i poruke, Telegramovo vreme izmene (telegram_edit_ms, preciznost jedne sekunde ako je dostupno) i vreme prijema odgovora (confirmed_ms, milisekunde). Prikaz koristi vreme u Beogradu. Potvrda ne dokazuje čitanje poruke. Za prethodne porudžbine nema retroaktivne potvrde. Oznaka synthetic u protection razlikuje probni kontakt od podataka unetih u obrazac.
+
+## Privatni izveštaji
+
+Posle migracije 006 primeniti 007-reports.sql za indekse po datumu. U privatnom razgovoru vlasnika sa botom komanda /izvestaj vraća zbir za danas, tekuću nedelju od ponedeljka i tekući mesec. /dan, /nedelja i /mesec otvaraju pojedinačni prikaz. Prethodni i Sledeći listaju isti tip perioda, Tekući se vraća na današnji period, a Osveži ponovo čita bazu. Promena tipa perioda uvek otvara tekući period.
+
+Obračunski dan prati Europe/Belgrade. Realizovano, promet i provizija se računaju prema vremenu knjiženja pri izboru termina, sa dostavom. Odbijene se broje prema vremenu događaja odbijanja. Otkazivanja, porudžbine na čekanju i rani test bez knjiženja ne ulaze u promet. Isti vlasnički identitet je obavezan za komande i za svako dugme.

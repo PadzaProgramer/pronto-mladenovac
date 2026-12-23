@@ -46,6 +46,7 @@ function ownerMessage(j){
   lines.push(estimate(j.prep_minutes,j.at),'Provizija '+j.rate_percent+'% · '+(j.fee_para/100).toLocaleString('sr-Latn-RS')+' RSD')
  }else if(j.state==='odbijena'||j.state==='otkazana')lines.push('Provizija · 0 RSD')
  else if(j.state==='realizovana')lines.push('Provizija · 0 RSD (raniji test bez izabranog termina)')
+ lines.push('📊 /izvestaj')
  return lines.join('\n')
 }
 async function deliverPending(env){
@@ -81,6 +82,58 @@ async function drain(env){
  }))
  return true
 }
+const dayMs=86400000
+const belgradeDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Belgrade',year:'numeric',month:'2-digit',day:'2-digit'})
+const belgradeHour=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Belgrade',hour:'2-digit',hourCycle:'h23'})
+// Calendar dates use UTC placeholders. In Belgrade the offset at 00 UTC is
+// still the local midnight offset, including both clock-change Sundays.
+const localMidnight=d=>d-Number(belgradeHour.format(d))*3600000
+const dateCaption=d=>new Date(d).toISOString().slice(0,10).split('-').reverse().join('.')+'.'
+const periodTitles={dan:'Dan',nedelja:'Nedelja',mesec:'Mesec'}
+function periodRange(kind,day){
+ const d=new Date(day)
+ if(kind==='mesec'){
+  const month=n=>Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+n,1)
+  return [month(0),month(1),month(-1)]
+ }
+ const span=kind==='nedelja'?7:1
+ const start=span===7?day-((d.getUTCDay()+6)%7)*dayMs:day
+ return [start,start+span*dayMs,start-span*dayMs]
+}
+async function salesReport(env,kind='sve',anchor='sad'){
+ const now=Date.now(),today=Date.parse(belgradeDate.format(now))
+ const day=anchor==='sad'?today:Math.min(today,Number(anchor)*dayMs)
+ const list=kind==='sve'?Object.keys(periodTitles):[kind]
+ const ranges=list.map(k=>periodRange(k,day))
+ const values=ranges.map(([start,end])=>[localMidnight(start),Math.min(now+1,localMidnight(end))])
+ const query=`WITH periods(k,a,b) AS (VALUES ${values.map((_,i)=>'('+i+',?,?)').join(',')})
+ SELECT k,
+ (SELECT COUNT(*) FROM commission_entries WHERE booked_at>=a AND booked_at<b) accepted,
+ (SELECT COUNT(*) FROM events WHERE dest='owner' AND state='odbijena' AND at>=a AND at<b) refused,
+ (SELECT COALESCE(SUM(base_rsd),0) FROM pronto_commission WHERE booked_at>=a AND booked_at<b) turnover,
+ (SELECT COALESCE(SUM(fee_para),0) FROM pronto_commission WHERE booked_at>=a AND booked_at<b) fees
+ FROM periods ORDER BY k`
+ const {results}=await sql(env,query,...values.flat()).all()
+ const money=n=>n.toLocaleString('sr-Latn-RS')+' RSD'
+ const lines=['📊 Pronto · TEST · Vlasnički izveštaj']
+ for(const r of results){
+  const [start,end]=ranges[r.k]
+  lines.push('',periodTitles[list[r.k]]+' · '+dateCaption(start)+(end-start>dayMs?' – '+dateCaption(end-dayMs):''),
+   'Realizovano '+r.accepted+' · Odbijeno '+r.refused,
+   'Promet '+money(r.turnover),'Tvoja provizija '+money(r.fees/100))
+ }
+ lines.push('','Ažurirano '+dateCaption(today)+' u '+clock(now)+' · Beograd')
+ const button=(text,k,d)=>({text,callback_data:'sales|'+k+'|'+(d==null?'sad':d/dayMs)})
+ const rows=[Object.entries(periodTitles).map(([k,t])=>button((kind===k?'✓ ':'')+t,k))]
+ if(kind!=='sve'){
+  const [start,end,prev]=ranges[0]
+  const nav=[button('‹ Prethodni',kind,prev),button('Tekući',kind)]
+  if(end<=today)nav.push(button('Sledeći ›',kind,end))
+  rows.push(nav)
+ }
+ rows.push([button('↻ Osveži',kind,anchor==='sad'?null:day),...(kind==='sve'?[]:[button('Sva tri perioda','sve')])])
+ return {text:lines.join('\n'),reply_markup:{inline_keyboard:rows}}
+}
 async function hook(u,env,b,ctx){
  const token=await vault(env.KEY,b.secret,false)
  const call=(method,data)=>telegram(token,method,data)
@@ -89,6 +142,21 @@ async function hook(u,env,b,ctx){
  if(!sender||sender.is_bot||m?.chat?.type!=='private'||sender.id!==m.chat.id)return
  const id=String(sender.id)
  const say=(text,reply_markup={remove_keyboard:true})=>call('sendMessage',{chat_id:id,text,reply_markup})
+ if(c&&String(c.data).startsWith('sales|')){
+  const match=/^sales\|(dan|nedelja|mesec|sve)\|(sad|[0-9]{1,5})$/.exec(c.data)
+  if(id!==b.owner||!match)return call('answerCallbackQuery',{callback_query_id:c.id,text:'Samo za vlasnika.'})
+  const payload=await salesReport(env,match[1],match[2])
+  if(payload.text!==m.text)await call('editMessageText',{chat_id:id,message_id:m.message_id,...payload})
+  return call('answerCallbackQuery',{callback_query_id:c.id,text:'Izveštaj je ažuran.'})
+ }
+ if(id===b.owner&&!c){
+  const command=/^\/(izvestaj|izveštaj|dan|nedelja|mesec)(?:@prontomladenovacordersbot)?$/i.exec((m.text||'').trim())
+  if(command){
+   const k=command[1].toLowerCase()
+   const payload=await salesReport(env,k.startsWith('izve')?'sve':k)
+   return say(payload.text,payload.reply_markup)
+  }
+ }
  if(id===b.owner&&m.text==='/rizik'&&!c)return say(await report(env))
  if(c){
   let result='Akcija nije dostupna.'

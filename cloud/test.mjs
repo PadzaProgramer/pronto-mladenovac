@@ -10,6 +10,7 @@ db.exec(readFileSync('cloud/003-commission.sql','utf8'))
 db.exec(readFileSync('cloud/004-pronto-rate.sql','utf8'))
 db.exec(readFileSync('cloud/005-protection.sql','utf8'))
 db.exec(readFileSync('cloud/006-disclosure.sql','utf8'))
+db.exec(readFileSync('cloud/007-reports.sql','utf8'))
 const env={DB:{batch:stmts=>stmts.map(s=>s.run()),prepare(q){return {bind(...p){let s=db.prepare(q);return {first:()=>s.get(...p),run:()=>({meta:s.run(...p)}),all:()=>({results:s.all(...p)})}}}}},KEY:'x'.repeat(32),ACCESS:'demo',PHONE:'381660000000',HOOK:'secret'}
 const tasks=[],calls=[]
 let editMode='ok'
@@ -258,3 +259,49 @@ assert.equal(info.confirmed_ms,first.confirmed_ms)
 assert.equal(info.synthetic,1)
 assert.equal(db.prepare('SELECT COUNT(*) n FROM commission_entries WHERE order_id=?').get(probe.id).n,1)
 console.log('OK first verified disclosure, wrong chat, missing contact, failure, retry and duplicate')
+// Isolated calendar fixtures in the in-memory database only.
+db.exec('DELETE FROM contact_disclosures; DELETE FROM commission_entries; DELETE FROM events; DELETE FROM protection; DELETE FROM orders')
+const realNow=Date.now
+Date.now=()=>Date.parse('2026-12-23T16:00:00Z')
+function sale(date,total,state='realizovana'){
+ const at=Date.parse(date)
+ const id=db.prepare('INSERT INTO orders(created,state,total) VALUES(?,?,?)').run(at,state,total).lastInsertRowid
+ if(state==='realizovana')db.prepare('INSERT INTO commission_entries(order_id,base_rsd,minutes,booked_at) VALUES(?,?,45,?)').run(id,total,at)
+}
+sale('2026-12-22T23:00:00Z',4140)
+sale('2026-12-23T00:00:00Z',4400)
+sale('2026-12-23T12:00:00Z',2200)
+sale('2026-12-23T11:00:00Z',6760,'odbijena')
+sale('2026-12-23T11:00:00Z',1100,'otkazana')
+const beforeReport=calls.length
+await user(2,'/izvestaj')
+assert.equal(calls.length,beforeReport)
+const clickSales=(id,data)=>req('/telegram',{callback_query:{from:{id},message:{chat:{type:'private',id},message_id:911},id:'987',data}})
+await clickSales(2,'sales|dan|sad')
+assert.equal(calls.at(-1).text,'Samo za vlasnika.')
+await user(1,'/izvestaj')
+const overview=calls.at(-1)
+console.log(overview.text)
+assert.equal(overview.text.match(/Realizovano 3 · Odbijeno 1\nPromet 10\.740 RSD\nTvoja provizija 1\.074 RSD/g)?.length,3)
+sale('2026-12-22T22:59:59Z',1000)
+sale('2026-12-20T23:00:00Z',2000)
+sale('2026-12-20T22:59:59Z',3000)
+sale('2026-11-30T23:00:00Z',4000)
+sale('2026-11-30T22:59:59Z',5000)
+for(const [k,t] of [['dan','10.740'],['nedelja','13.740'],['mesec','20.740']]){
+ await user(1,'/'+k)
+ assert.ok(calls.at(-1).text.includes('Promet '+t+' RSD'))
+}
+await clickSales(1,overview.reply_markup.inline_keyboard[0][0].callback_data)
+assert.match(calls.at(-2).text,/23\.12\.2026/)
+await clickSales(1,calls.at(-2).reply_markup.inline_keyboard[1][0].callback_data)
+assert.match(calls.at(-2).text,/22\.12\.2026[\s\S]*Promet 1\.000 RSD/)
+await clickSales(1,calls.at(-2).reply_markup.inline_keyboard[1][2].callback_data)
+assert.match(calls.at(-2).text,/23\.12\.2026/)
+for(const [start,end,day] of [['2026-03-28T23:00Z','2026-03-29T22:00Z','2026-03-29'],['2026-10-24T22:00Z','2026-10-25T23:00Z','2026-10-25']]){
+ sale(start,500);sale(new Date(Date.parse(end)-1).toISOString(),900);sale(end,700)
+ await clickSales(1,'sales|dan|'+Date.parse(day)/86400000)
+ assert.match(calls.at(-2).text,/Promet 1\.400 RSD/)
+}
+Date.now=realNow
+console.log('OK · owner-only reports, navigation, midnight, Monday, month and DST')
