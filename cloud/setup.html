@@ -1,0 +1,46 @@
+<!doctype html><html lang="sr-Latn"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pronto · Telegram test</title>
+<style>
+*{box-sizing:border-box}body{background:#f8f4e8;color:#223a30;margin:8vh auto;padding:0 20px;max-width:550px;font:17px/1.55 system-ui}h1{font:42px Georgia;margin:.35em 0;color:#842517}small{letter-spacing:2px;font-weight:700}input,button,.go{display:block;width:100%;padding:14px 20px;border:1px solid #958573;border-radius:40px;font:inherit;margin:12px 0}button,.go{color:white;background:#234934;text-decoration:none;text-align:center;cursor:pointer}a{color:#842517}section{margin-top:24px;border-top:1px solid #c8bfa9}#error{color:#921f14}code{font-size:16px}strong{color:#8c2f17}
+</style>
+<small>PRONTO · MLADENOVAC</small><h1>Telegram test</h1>
+<p>Probne porudžbine bez pripreme hrane, naplate i SMS poruka.</p>
+<form id="login" hidden><label>Pristupni kod<input type=password required autocomplete=off></label><button>Otvori test</button></form>
+<form id="connect" hidden><p>U <a href="https://t.me/BotFather" target="_blank" rel="noreferrer">BotFatheru</a> napravi poseban test bot komandom <code>/newbot</code>. Njegov token unesi ovde samo jednom.</p><label>Token novog bota<input type=password autocomplete=off required></label><button>Poveži bota</button></form>
+<div id="links" hidden>
+<section><h3>1. Tvoj nalog</h3><p id="owner"></p><a id="start" class="go" target="_blank" rel="noreferrer">Otvori Telegram i izaberi Start</a></section>
+<section><h3>2. Restoran · broj završava na 9218</h3><p id="restaurant"></p><p id="instruction">Na nalogu restorana otvori <strong id="bot"></strong>, pošalji <code>/start restoran</code> i potvrdi svoj broj.</p></section>
+<a class="go" id="shop" href="/prodavnica" hidden>Otvori probnu porudžbinu →</a>
+<section><h3>Poslednje porudžbine</h3><div id="orders"></div></section></div>
+<p id="error" role="alert"></p>
+<style>[hidden]{display:none!important}</style>
+<script>
+const $=id=>document.getElementById(id)
+let busy=false
+async function refresh(path='/info',body){
+ if(busy)return
+ busy=true
+ try{
+ const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})
+ const data=await r.json()
+ if(r.status===401){$('login').hidden=false;$('links').hidden=$('connect').hidden=true;if(body)throw Error('Proveri pristupni kod.');return}
+ if(!r.ok)throw Error(data.error||'Proveri vezu i token zasebnog bota.')
+ $('error').textContent=''
+ $('login').hidden=true
+ $('connect').hidden=!!data.bot
+ $('links').hidden=!data.bot
+ if(!data.bot)return
+ $('owner').textContent=data.owner?'✓ Povezan':'Ovaj link je samo za tebe. Ne prosleđuj ga.'
+ $('start').hidden=data.owner
+ if(!data.owner)$('start').href='https://t.me/'+data.bot+'?start='+data.code
+ $('restaurant').textContent=data.restaurant?'✓ Povezan':'Čeka potvrdu broja'
+ $('instruction').hidden=data.restaurant
+ $('bot').textContent='@'+data.bot
+ $('shop').hidden=!(data.owner&&data.restaurant)
+ $('orders').replaceChildren(...data.orders.map(o=>{const p=document.createElement('p');p.textContent='#'+o.id+' · '+o.state+' · '+o.total+' RSD'+(o.failed?' · greška slanja':o.pending?' · slanje…':'');return p}))
+ }catch(e){$('error').textContent=e.message}
+ finally{busy=false}
+}
+for(const id of ['login','connect'])$(id).onsubmit=e=>{e.preventDefault();const i=$(id).querySelector('input');refresh('/'+id,{value:i.value.trim()});i.value=''}
+refresh();setInterval(()=>{if(!$('links').hidden&&!document.hidden)refresh()},3500)
+</script></html>
