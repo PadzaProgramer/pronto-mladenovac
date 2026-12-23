@@ -65,9 +65,16 @@ async function drain(env){
   const claim=await sql(env,'UPDATE events SET due=?,attempt=attempt+1 WHERE id=? AND sent=0 AND due<=? AND attempt=?',now+60000,j.id,now,j.attempt).run()
   if(!claim.meta.changes)return
   const staff=j.dest==='restaurant'
-  const text=staff?'TEST · Pronto #'+j.oid+' · '+labels[j.state]+' · '+j.total+' RSD\nNE PRIPREMATI HRANU\n'+j.summary:ownerMessage(j)
+  let text=staff?'TEST · Pronto #'+j.oid+' · '+labels[j.state]+' · '+j.total+' RSD\nNE PRIPREMATI HRANU\n'+j.summary+'\n'+locked:ownerMessage(j)
   try{
-   if(!staff||j.current_state==='nova')await telegram(token,'sendMessage',{chat_id:b[j.dest],text,...(staff?{reply_markup:keyboard(j.oid,j.state)}:{})})
+   const pending=['late','manual','nova'].includes(j.state)
+   const prefix='TEST · Pronto #'+j.oid+' · NE PRIPREMATI HRANU\n'
+   if(j.state==='late')text=prefix+(staff?'Prošla su 3 minuta. Odgovorite na porudžbinu.\n'+j.total+' RSD · '+j.summary:'Restoran kasni sa odgovorom. Prošla su 3 minuta.')
+   if(j.state==='manual')text=prefix+'Kupac je poslao podsetnik.\n'+j.total+' RSD · '+j.summary
+   if(j.state==='review')text=prefix+'Kupac navodi da je porudžbina realizovana nakon odbijanja. Proveri slučaj · '+j.total+' RSD. Provizija nije knjižena.'
+   if(j.state==='otkazana'&&staff)text=prefix+'Kupac je otkazao porudžbinu.'
+   if(j.state==='odbijena'&&!staff)text+='\n'+await report(env)
+   if(!(pending&&(staff||j.state==='late')&&j.current_state!=='nova'))await telegram(token,'sendMessage',{chat_id:b[j.dest],text,...(staff&&pending?{reply_markup:keyboard(j.oid,'nova')}:{})})
    await sql(env,'UPDATE events SET sent=1 WHERE id=?',j.id).run()
   }catch{if(j.attempt>=3)await sql(env,'UPDATE events SET sent=-1 WHERE id=?',j.id).run()}
  }))
@@ -81,6 +88,7 @@ async function hook(u,env,b,ctx){
  if(!sender||sender.is_bot||m?.chat?.type!=='private'||sender.id!==m.chat.id)return
  const id=String(sender.id)
  const say=(text,reply_markup={remove_keyboard:true})=>call('sendMessage',{chat_id:id,text,reply_markup})
+ if(id===b.owner&&m.text==='/rizik'&&!c)return say(await report(env))
  if(c){
   let result='Akcija nije dostupna.'
   if(id===b.restaurant){
@@ -105,7 +113,7 @@ async function hook(u,env,b,ctx){
     const current=await sql(env,"SELECT o.state,o.prep_minutes,e.at FROM orders o LEFT JOIN events e ON e.oid=o.id AND e.state=o.state AND e.dest='owner' WHERE o.id=?",o.id).first()
     if(!display||current.state!==o.state)display=current.state
     const detail=display==='choose'?'Izaberite vreme pripreme. Izborom vremena konačno potvrđujete porudžbinu.':estimate(current.prep_minutes,current.at)
-    const text=['TEST · Pronto #'+o.id+' · '+labels[current.state]+' · '+o.total+' RSD','NE PRIPREMATI HRANU',o.summary,detail].filter(Boolean).join('\n')
+    const text=['TEST · Pronto #'+o.id+' · '+labels[current.state]+' · '+o.total+' RSD','NE PRIPREMATI HRANU',o.summary,detail,current.state==='nova'?locked:current.state==='realizovana'?await privateDetails(env,o.id):''].filter(Boolean).join('\n')
     if(m.text!==text||display==='choose'||action==='back'){
      try{await call('editMessageText',{chat_id:id,message_id:m.message_id,text,reply_markup:keyboard(o.id,display)})}
      catch{result='Proverite status i pokušajte ponovo.'}
@@ -124,8 +132,39 @@ async function hook(u,env,b,ctx){
   if(r.meta.changes)await say('Pronto TEST · Restoran povezan. Ne pripremaj hranu.')
  }
 }
+const locked='🔒 Kontakt i napomene dostupni tek po izboru vremena.'
+async function privateDetails(env,id){
+ const row=await sql(env,`SELECT p.sealed FROM protection p JOIN pronto_commission c ON c.order_id=p.oid JOIN orders o ON o.id=p.oid WHERE o.state='realizovana' AND p.oid=? AND p.sealed IS NOT NULL`,id).first()
+ return row?await vault(env.KEY,row.sealed,false):''
+}
+async function report(env){
+ const now=Date.now()
+ const r=await sql(env,`SELECT count(*) n, count(*) FILTER(WHERE state='realizovana') ok,
+ count(*) FILTER(WHERE state='odbijena') refused,
+ count(*) FILTER(WHERE state='otkazana') cancelled,
+ count(*) FILTER(WHERE state='nova' AND created<=?) ignored,
+ count(*) FILTER(WHERE state='nova' AND created>?) waiting,
+ count(*) FILTER(WHERE total>=3000 AND state='odbijena') big,
+ count(*) FILTER(WHERE total>=3000 AND state IN ('realizovana','odbijena')) largeN,
+ count(*) FILTER(WHERE answer='fulfilled') flagged,
+ count(*) FILTER(WHERE EXISTS (SELECT 1 FROM events e WHERE e.oid=o.id AND e.state='late')) slow
+ FROM orders o JOIN protection p ON p.oid=o.id WHERE created>=?`,now-300000,now-300000,now-30*86400000).first()
+ const n=r.n-r.waiting,loss=r.refused+r.ignored+r.cancelled
+ const rate=n?Math.round(100*loss/n):0
+ const elevated=r.largeN>=5&&r.big/r.largeN>=0.4&&r.big/r.largeN>(r.refused-r.big)/Math.max(1,r.ok+r.refused-r.largeN)
+ const risk=r.flagged||elevated||n>=10&&rate>=20?'🔴 Za proveru':n<10?'Mali uzorak':rate>=10?'🟡 Pratiti':'🟢 Nizak rizik'
+ return ['TEST · Pronto · poslednjih 30 dana od uvođenja zaštite',risk,'Ukupno '+r.n+' · Prihvaćeno '+r.ok+' · Odbijeno '+r.refused,'Čeka se '+r.waiting+' · Bez odgovora ≥5 min '+r.ignored+' · Otkazano '+r.cancelled,'Kašnjenja ≥3 min '+r.slow+' · Neuspešno '+loss+'/'+n+' ('+rate+'%)','Odbijeno ≥3.000 RSD: '+r.big+'/'+r.largeN+' odluka','Kupci prijavili realizaciju posle odbijanja: '+r.flagged,'Signal za proveru, bez automatske naplate.'].join('\n')
+}
+async function overdue(env){
+ await sql(env,`INSERT OR IGNORE INTO events(oid,state,dest,at)
+ SELECT o.id,'late',d.dest,? FROM orders o JOIN protection p ON p.oid=o.id CROSS JOIN (SELECT 'owner' dest UNION ALL SELECT 'restaurant') d
+ WHERE o.state='nova' AND o.created<=? AND o.created>?`,Date.now(),Date.now()-180000,Date.now()-86400000).run()
+}
 function waitInfo(row,env){
- return row.state==='nova'?{waitMs:Math.max(0,Math.min(180000,row.created+180000-Date.now())),phone:'+'+env.PHONE}:{}
+ if(row.state==='realizovana')return {phone:'+'+env.PHONE}
+ if(row.state!=='nova')return {answer:row.answer}
+ const age=Date.now()-row.created
+ return {waitMs:Math.max(0,180000-age),cancelMs:Math.max(0,300000-age),reminded:!!row.reminded}
 }
 async function route(req,env,ctx){
  const url=new URL(req.url),p=url.pathname
@@ -183,11 +222,26 @@ async function route(req,env,ctx){
   const commission=await sql(env,'SELECT count(*) AS n,coalesce(sum(base_rsd),0) AS base,coalesce(sum(fee_para),0) AS feePara FROM pronto_commission').first()
   return json({commission,bot:b?.username,owner:!!b?.owner,restaurant:!!b?.restaurant,code:b?.code,orders},200,login?{'Set-Cookie':'__Host-pronto='+session+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=86400'}:{})
  }
- if(p==='/api/status'){
-  const {token}=await body()
+ if(['/api/status','/api/remind','/api/cancel','/api/feedback'].includes(p)){
+  const {token,answer}=await body()
   check(typeof token==='string'&&/^[a-f0-9-]{36}$/.test(token))
-  const row=await sql(env,"SELECT o.id,o.state,o.created,o.prep_minutes,a.at,e.sent FROM orders o JOIN events e ON o.id=e.oid LEFT JOIN events a ON a.oid=o.id AND a.state=o.state AND a.dest='owner' WHERE o.token=? AND e.dest='restaurant' AND e.state='nova'",token).first()
+  if(p!=='/api/status'){
+   const now=Date.now()
+   let r
+   if(p==='/api/remind')r=await sql(env,"INSERT OR IGNORE INTO events(oid,state,dest,at) SELECT id,'manual','restaurant',? FROM orders JOIN protection ON oid=id WHERE token=? AND state='nova' AND created<=?",now,token,now-180000).run()
+   if(p==='/api/cancel')r=await sql(env,"UPDATE orders SET state='otkazana' WHERE token=? AND state='nova' AND created<=?",token,now-300000).run()
+   if(p==='/api/feedback'){
+    check(['fulfilled','contact','none'].includes(answer),400)
+    r=await sql(env,"UPDATE protection SET answer=?,answered=? WHERE answer IS NULL AND oid=(SELECT id FROM orders WHERE token=? AND state='odbijena')",answer,now,token).run()
+   }
+   check(r.meta.changes,409)
+   ctx.waitUntil(deliverPending(env))
+  }
+  const row=await sql(env,"SELECT o.id,o.state,o.created,o.prep_minutes,a.at,e.sent,p.answer,EXISTS(SELECT 1 FROM events m WHERE m.oid=o.id AND m.state='manual') reminded FROM orders o LEFT JOIN protection p ON p.oid=o.id JOIN events e ON o.id=e.oid LEFT JOIN events a ON a.oid=o.id AND a.state=o.state AND a.dest='owner' WHERE o.token=? AND e.dest='restaurant' AND e.state='nova'",token).first()
   check(row,404)
+  if(row.state==='nova'&&Date.now()-row.created>=180000&&!await sql(env,"SELECT 1 FROM events WHERE oid=? AND state='late'",row.id).first()){
+   await overdue(env);ctx.waitUntil(drain(env))
+  }
   const message=row.state==='odbijena'?apology:estimate(row.prep_minutes,row.at)
   return json({...waitInfo(row,env),id:row.id,state:row.state,label:[row.state==='realizovana'&&row.prep_minutes?'Prihvaćena':labels[row.state],message].filter(Boolean).join(' · '),message,minutes:row.prep_minutes,readyAt:row.prep_minutes&&row.at?row.at+row.prep_minutes*60000:null,sent:row.sent})
  }
@@ -196,13 +250,20 @@ async function route(req,env,ctx){
   const payload=await body(),t=payload.token
   if(payload.testOnly){
    // Keep buyer identity and location entirely on the device in the pilot.
-   payload.draft={method:payload.method,customer:'Test',phone:'0000000',street:'Test',building:'1',town:'Test'}
+   payload.draft={method:payload.method,customer:'Test kupac',phone:'0000000000',street:'Test ulica',building:'1',town:'Mladenovac',courier:'Test bez dostave'}
   }
   const o=normalize(payload)
   check(typeof t==='string'&&/^[a-f0-9-]{36}$/.test(t))
-  const summary=[o.method,...o.items.map(x=>x.q+' × '+x.name+' '+x.opts.join(', '))].join('\n').slice(0,3200)
-  const d=await digest(JSON.stringify([o.total,summary]))
-  await sql(env,'INSERT OR IGNORE INTO orders(token,digest,total,summary,created) SELECT ?,?,?,?,? WHERE (SELECT COUNT(*) FROM orders WHERE created>?)<10',t,d,o.total,summary,Date.now(),Date.now()-60000).run()
+  const c=o.contact
+  const zone=o.method==='Dostava'?(c.town.toLowerCase()==='mladenovac'?' · Mladenovac':' · Druga zona'):''
+  const details=[c.customer,c.phone,[c.street,c.building,c.town].filter(Boolean).join(' '),c.floor&&'Sprat '+c.floor,c.flat&&'Stan '+c.flat,c.pin,c.call&&'Pozovi pri dolasku',c.courier,c.extra,...o.items.map(x=>x.note&&x.name+' · '+x.note)].filter(Boolean).join('\n')
+  check(details.length<=2200,413)
+  const sealed=await vault(env.KEY,details,true)
+  const summary=[o.method+zone,...o.items.map(x=>x.q+' × '+x.name+' '+x.opts.join(', '))].join('\n')
+  check(summary.length+details.length<3650,413)
+  const d=await digest(JSON.stringify([o.total,summary,await digest(env.KEY+details)]))
+  await env.DB.batch([sql(env,'INSERT OR IGNORE INTO orders(token,digest,total,summary,created) SELECT ?,?,?,?,? WHERE (SELECT COUNT(*) FROM orders WHERE created>?)<10',t,d,o.total,summary,Date.now(),Date.now()-60000),
+   sql(env,"INSERT OR IGNORE INTO protection(oid,sealed) SELECT id,? FROM orders WHERE token=? AND digest=? AND state='nova'",sealed,t,d)])
   const old=await sql(env,'SELECT id,digest,created,state FROM orders WHERE token=?',t).first()
   check(old,429);check(old.digest===d,409)
   ctx.waitUntil(drain(env))
@@ -211,7 +272,7 @@ async function route(req,env,ctx){
  return json({},404)
 }
 function customerRequest(req){
- return req.headers.get('Origin')==='https://padzaprogramer.github.io'&&['/api/order','/api/status'].includes(new URL(req.url).pathname)
+ return req.headers.get('Origin')==='https://padzaprogramer.github.io'&&['/api/order','/api/status','/api/remind','/api/cancel','/api/feedback'].includes(new URL(req.url).pathname)
 }
 export default {
  async fetch(req,env,ctx){
@@ -226,5 +287,9 @@ export default {
   }
   return res
  },
- async scheduled(_,env,ctx){ctx.waitUntil(deliverPending(env))}
+ async scheduled(_,env,ctx){
+  await overdue(env)
+  await sql(env,'UPDATE protection SET sealed=NULL WHERE sealed IS NOT NULL AND oid IN (SELECT id FROM orders WHERE created<?)',Date.now()-86400000).run()
+  ctx.waitUntil(deliverPending(env))
+ }
 }
