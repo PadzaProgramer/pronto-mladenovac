@@ -193,3 +193,16 @@ await worker.scheduled({},env,{waitUntil:t=>tasks.push(t)})
 await Promise.all(tasks)
 assert.equal(db.prepare("SELECT count(*) n FROM protection WHERE sealed IS NOT NULL").get().n,0)
 console.log('OK · owner access, post-acceptance phone, 24h expiry')
+const scenario=async (n,refused,ignored,costly=false)=>{
+ db.exec('DELETE FROM protection')
+ for(let i=0;i<n;i++){
+  const id=db.prepare('INSERT INTO orders(total,state,created) VALUES(?,?,?)').run(costly&&i<5?4000:1000,i<refused?'odbijena':i<refused+ignored?'nova':'realizovana',Date.now()-320000).lastInsertRowid
+  db.prepare('INSERT INTO protection(oid) VALUES(?)').run(id)
+ }
+ await user(1,'/rizik')
+ return calls.at(-1).text
+}
+assert.match(await scenario(300,10,5),/Nizak rizik[\s\S]*15\/300 \(5%\)/)
+assert.match(await scenario(300,60,30),/Za proveru[\s\S]*90\/300 \(30%\)/)
+assert.match(await scenario(100,2,0,true),/Za proveru[\s\S]*2\/5 odluka/)
+console.log('OK · 5%, 30%, high-value rejection pattern')
