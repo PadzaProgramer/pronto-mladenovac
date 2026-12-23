@@ -8,9 +8,9 @@ db.exec(readFileSync('cloud/schema.sql','utf8'))
 const env={DB:{prepare(q){return {bind(...p){let s=db.prepare(q);return {first:()=>s.get(...p),run:()=>({meta:s.run(...p)}),all:()=>({results:s.all(...p)})}}}}},KEY:'x'.repeat(32),ACCESS:'demo',PHONE:'381660000000',HOOK:'secret'}
 const tasks=[],calls=[]
 global.fetch=async(url,opt)=>{
- const data=JSON.parse(opt.body)
+ const data=JSON.parse(opt.body||'{}')
  calls.push(data)
- return Response.json({ok:true,result:url.endsWith('getMe')?{username:'test_bot'}:{}})
+ return Response.json({ok:true,result:url.endsWith('getMe')?{username:'ProntoMladenovacOrdersBot'}:{}})
 }
 let cookie=''
 async function req(path,obj,status=200){
@@ -23,7 +23,8 @@ async function req(path,obj,status=200){
 }
 await req('/info',null,401)
 await req('/login',{value:'demo'})
-const bot=await req('/connect',{value:'123:'+'a'.repeat(32)})
+await req('/connect',{value:'not-a-token'},400)
+const bot=await req('/connect',{value:'123456:'+'a'.repeat(32)})
 const user=(id,text,contact)=>req('/telegram',{message:{from:{id},chat:{type:'private',id},text,contact}})
 await user(1,'/start '+bot.code)
 await user(2,'/start restoran')

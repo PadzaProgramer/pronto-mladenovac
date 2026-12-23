@@ -14,9 +14,11 @@ async function vault(key,str,lock){
  return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:raw.slice(0,12)},k,raw.slice(12)))
 }
 async function telegram(token,method,data={}){
- const r=await fetch('https://api.telegram.org/bot'+token+'/'+method,{method:'POST',redirect:'error',signal:AbortSignal.timeout(9000),headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
- const result=await r.json()
- check(result.ok,502)
+ const readOnly=['getMe','getWebhookInfo'].includes(method)
+ const options=readOnly?{method:'GET',redirect:'manual',cache:'no-store'}:{method:'POST',redirect:'manual',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}
+ const r=await fetch('https://api.telegram.org/bot'+token+'/'+method,options)
+ const result=await r.json().catch(()=>{throw Object.assign(new Error(),{telegramStatus:'HTTP '+r.status+' bez JSON odgovora'})})
+ if(!result.ok)throw Object.assign(new Error(),{status:502,telegramStatus:result.error_code})
  return result.result
 }
 const sql=(env,q,...p)=>env.DB.prepare(q).bind(...p)
@@ -98,14 +100,24 @@ async function route(req,env,ctx){
  if(/^\/[\w.-]+\.(webp|jpg|mp4|png|svg|woff2)$/.test(p))return Response.redirect('https://padzaprogramer.github.io/pronto-mladenovac'+p,302)
  let b=await config(env)
  if(p==='/connect'){
-  const token=(await body()).value
-  check(/^\d+:[\w-]{25,}$/.test(token))
-  const me=await telegram(token,'getMe')
+  const input=String((await body()).value||'').replace(/[\u200b-\u200f\ufeff]/g,'').trim()
+  const matches=input.match(/\b\d{5,}:[\w-]{25,}/g)||[]
+  if(matches.length!==1)return json({error:'Potreban je jedan Telegram token iz BotFather poruke. Pristupni kod sajta ovde ne važi.'},400)
+  const token=matches[0]
   const endpoint=url.origin+'/telegram'
-  const current=await telegram(token,'getWebhookInfo')
+  let me,current,stage='getMe'
+  try{
+   me=await telegram(token,'getMe')
+   if(me.username?.toLowerCase()!=='prontomladenovacordersbot')return json({error:'Token pripada drugom botu. Izaberi @ProntoMladenovacOrdersBot.'},409)
+   stage='getWebhookInfo'
+   current=await telegram(token,stage)
+  }catch(e){
+   if([401,404].includes(e.telegramStatus))return json({error:'Telegram je odbio ovaj token. Proveri aktivan token u BotFatheru.'},422)
+   return json({error:'Telegram nije potvrdio '+stage+' ('+(e.telegramStatus||(['TypeError','ReferenceError','TimeoutError','AbortError'].includes(e.name)?e.name:'veza'))+'). Pokušaj ponovo.'},502)
+  }
   if(current.url&&current.url!==endpoint)return json({error:'Bot već koristi drugi servis. Napravi zasebnog test bota.'},409)
   if(b&&(await vault(env.KEY,b.secret,false))!==token)return json({error:'Drugi bot je već povezan.'},409)
-  if(!b)await sql(env,'INSERT INTO bot(id,secret,username,code,expiry) VALUES(1,?,?,?,?)',await vault(env.KEY,token,true),me.username,random(),Date.now()+900000).run()
+  try{if(!b)await sql(env,'INSERT INTO bot(id,secret,username,code,expiry) VALUES(1,?,?,?,?)',await vault(env.KEY,token,true),me.username,random(),Date.now()+900000).run()}catch{return json({error:'Server nije sačuvao vezu sa botom.'},500)}
   try{await telegram(token,'setWebhook',{url:endpoint,secret_token:env.HOOK,allowed_updates:['message','callback_query'],drop_pending_updates:true})}
   catch{if(!b)await sql(env,'DELETE FROM bot WHERE id=1 AND owner IS NULL AND restaurant IS NULL').run();return json({error:'Telegram nije potvrdio vezu. Pokušaj ponovo.'},502)}
   b=await config(env)

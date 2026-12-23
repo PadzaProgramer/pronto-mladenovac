@@ -6,7 +6,7 @@
 <small>PRONTO · MLADENOVAC</small><h1>Telegram test</h1>
 <p>Probne porudžbine bez pripreme hrane, naplate i SMS poruka.</p>
 <form id="login" hidden><label>Pristupni kod<input type=password required autocomplete=off></label><button>Otvori test</button></form>
-<form id="connect" hidden><p>U <a href="https://t.me/BotFather" target="_blank" rel="noreferrer">BotFatheru</a> napravi poseban test bot komandom <code>/newbot</code>. Njegov token unesi ovde samo jednom.</p><label>Token novog bota<input type=password autocomplete=off required></label><button>Poveži bota</button></form>
+<form id="connect" hidden><p>Unesi token za <strong>@ProntoMladenovacOrdersBot</strong> iz poruke koju je poslao @BotFather.</p><label>Telegram token<input type=password autocomplete=off required></label><button>Poveži bota</button></form>
 <div id="links" hidden>
 <section><h3>1. Tvoj nalog</h3><p id="owner"></p><a id="start" class="go" target="_blank" rel="noreferrer">Otvori Telegram i izaberi Start</a></section>
 <section><h3>2. Restoran · broj završava na 9218</h3><p id="restaurant"></p><p id="instruction">Na nalogu restorana otvori <strong id="bot"></strong>, pošalji <code>/start restoran</code> i potvrdi svoj broj.</p></section>
@@ -24,7 +24,7 @@ async function refresh(path='/info',body){
  const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})
  const data=await r.json()
  if(r.status===401){$('login').hidden=false;$('links').hidden=$('connect').hidden=true;if(body)throw Error('Proveri pristupni kod.');return}
- if(!r.ok)throw Error(data.error||'Proveri vezu i token zasebnog bota.')
+ if(!r.ok)throw Error(data.error||'Server nije dovršio povezivanje ('+r.status+').')
  $('error').textContent=''
  $('login').hidden=true
  $('connect').hidden=!!data.bot
