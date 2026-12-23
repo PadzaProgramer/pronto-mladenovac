@@ -2,9 +2,9 @@
 
 Cloudflare Worker sa D1 bazom, nezavisan od računara, Windows testa i javnog GitHub Pages sajta. Korpa koristi server za prijem probne porudžbine. Cloudflare izvršava webhook za Telegram. SMS je isključen.
 
-Prijava na / zahteva kod iz privatnog kanala. Vlasnik povezuje novog bota sa /newbot iz zvaničnog BotFathera i otvara jednokratni link. Restoran u privatnom razgovoru sa istim botom šalje /start restoran i potvrđuje svoj kontakt. Za test je dovoljan upareni restoran. Obaveštenja vlasniku čekaju njegovu prijavu. Na /prodavnica koristi test podatke. U novoj test korpi kontakt, adresa i slobodne napomene ostaju na uređaju. Probne porudžbine ne pripremati. Izbor realizacije potvrđuje samo status, bez dokaza o naplati.
+Prijava na / zahteva kod iz privatnog kanala. Vlasnik povezuje novog bota sa /newbot iz zvaničnog BotFathera i otvara jednokratni link. Restoran u privatnom razgovoru sa istim botom šalje /start restoran i potvrđuje svoj kontakt. Za test je dovoljan upareni restoran. Obaveštenja vlasniku čekaju njegovu prijavu. Na /prodavnica koristi test podatke. Podrazumevano kontakt, adresa i slobodne napomene ostaju na uređaju. Kupac može izričito da uključi slanje unetih podataka na pregledu. Probne porudžbine ne pripremati. Izbor realizacije potvrđuje samo status, bez dokaza o naplati.
 
-Na nalogu restorana odaberi Prihvati pa vreme pripreme. Izbor termina je konačan. Nova porudžbina se može odbiti. Vlasnik prima promene statusa. Na / se vide poslednjih deset porudžbina. Ako Telegram ne prihvati zahtev, zakazani zadatak svakih pet minuta obrađuje zaostala obaveštenja. Moguće je ponavljanje poruke pri prekidu veze, ali tranzicija stanja se beleži jednom.
+Na nalogu restorana odaberi Prihvati pa vreme pripreme. Izbor termina je konačan. Nova porudžbina se može odbiti. Vlasnik prima promene statusa. Na / se vide poslednjih deset porudžbina. Ako Telegram ne prihvati zahtev, zakazani zadatak svakog minuta obrađuje zaostala obaveštenja. Moguće je ponavljanje poruke pri prekidu veze, ali tranzicija stanja se beleži jednom.
 
 ## Održavanje
 
@@ -16,12 +16,22 @@ Za probu iz sačuvane korpe na GitHub Pages koristi privatni link sa parametrom 
 
 ## Vreme pripreme i poruka kupcu
 
-Nakon schema.sql primeni 002-prep.sql, 003-commission.sql i 004-pronto-rate.sql redom jednom po bazi. Postojeće porudžbine nemaju naknadno upisano vreme pripreme. Prihvati prvo otvara izbor vremena. Tek izbor 30, 45, 60 ili 90 minuta zaključuje porudžbinu kao realizovanu i čuva procenu, računatu od trenutka izbora u zoni Europe/Belgrade. Procena se odnosi na završetak pripreme. Odbij prikazuje kupcu izvinjenje na sajtu. Pregledač obnavlja praćenje na istom uređaju do 24 sata. Slanje kupcu van sajta nije aktivno.
+Nakon schema.sql primeni 002-prep.sql, 003-commission.sql, 004-pronto-rate.sql i 005-protection.sql redom jednom po bazi. Postojeće porudžbine nemaju naknadno upisano vreme pripreme. Prihvati prvo otvara izbor vremena. Tek izbor 30, 45, 60 ili 90 minuta zaključuje porudžbinu kao realizovanu i čuva procenu, računatu od trenutka izbora u zoni Europe/Belgrade. Procena se odnosi na završetak pripreme. Odbij prikazuje kupcu izvinjenje na sajtu. Pregledač obnavlja praćenje na istom uređaju do 24 sata. Slanje kupcu van sajta nije aktivno.
 
 ## Probni obračun
 
 Pri izboru vremena D1 okidač u istoj transakciji beleži ukupni iznos sa dostavom u commission_entries. Primarni ključ je ID porudžbine. Istorijski testovi bez izabranog vremena ostaju van obračuna. Pronto ima fiksnu stopu od 10%. Ivan je odgovoran za sajt i reklamiranje restorana. Svaka stavka čuva stopu, a pogled pronto_commission iz osnovice u celim dinarima računa proviziju u parama. Privatni pregled prikazuje zbir i proviziju po porudžbini. Konačni status potvrđuje odluku restorana, bez provere isporuke ili uplate.
 
-## Čekanje potvrde
+## Zaštita u Telegram pilotu
 
-Od prijema porudžbine na serveru kupac vidi odbrojavanje od tri minuta. Dok je status nova, privatni API vraća preostalo vreme i broj restorana iz PHONE. Ako odgovor izostane, kupac može da pokrene poziv. Zatvaranje korpe ne otkazuje porudžbinu. Obaveštenje je na stranici i prati se i nakon ponovnog otvaranja na istom uređaju. Po odgovoru restorana dugme za poziv se uklanja.
+D1 čuva kontakt i slobodne napomene šifrovano. Pre izbora termina restoran dobija artikle iz kataloga, količine, fiksne opcije, ukupnu cenu i način isporuke. Za dostavu vidi samo zonu Mladenovac ili Druga zona. Izbor vremena knjiži proviziju. Pre prikaza kontakta Worker proverava i realizovanu porudžbinu i pripadajuću stavku provizije. Kada restoran odbije ili kupac otkaže, okidač briše šifrovani kontakt. Zadatak svakog minuta uklanja preostale šifrovane kontakte starije od 24 sata. To ne uklanja već poslate Telegram poruke.
+
+Posle tri minuta čekanja provera statusa ili prvi naredni minutni zadatak pokreće slanje vlasniku i restoranu. Kupac može jednom da pošalje dodatni podsetnik. Posle pet minuta može otkazati porudžbinu koja još čeka. Vreme proverava server. Direktan poziv iz potvrde je dostupan tek nakon izbora vremena. Javni kontakt sajta ostaje zaseban.
+
+Anketa je vezana za token odbijene porudžbine. Jedan od tri odgovora može biti upisan jednom. Kupac može da joj se vrati iz korpe u istom pregledaču ako su sačuvani lokalni podaci. Prijava realizacije šalje privatno upozorenje vlasniku i ne knjiži proviziju.
+
+## Praćenje
+
+Komanda /rizik u privatnom razgovoru vlasnika sa botom prikazuje poslednjih 30 dana od uvođenja zaštite. Izveštaj stiže i uz odbijanje. Neuspešne porudžbine su odbijene, otkazane ili bez odgovora bar pet minuta. Porudžbine koje čekaju kraće ne ulaze u imenilac. Kašnjenja se prikazuju odvojeno i mogu uključivati naknadno prihvaćene porudžbine.
+
+Probni pragovi za Pronto uključuju žuti signal od 10% i crveni od 20% uz najmanje deset ishoda. Poseban signal nastaje ako je najmanje pet odluka za iznose od 3.000 RSD naviše, bar 40% njih su odbijanja i ta stopa je viša nego kod manjih porudžbina. Prijava kupca da je odbijena porudžbina ostvarena odmah pokreće proveru. Sve brojke u ovoj bazi odnose se na testove.
