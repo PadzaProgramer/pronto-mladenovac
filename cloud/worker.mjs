@@ -39,6 +39,21 @@ function estimate(min,accepted){
  return min&&accepted?'Priprema '+min+' min · Spremno oko '+clock(accepted+min*60000):''
 }
 const apology='Izvinjavamo se, trenutno ne možemo da prihvatimo vašu porudžbinu. Hvala vam na razumevanju. Picerija Pronto'
+function ownerMessage(j){
+ const lines=['TEST · Pronto #'+j.oid+' · '+labels[j.state]+' · '+clock(j.at),'Porudžbina sa sajta · '+j.total.toLocaleString('sr-Latn-RS')+' RSD']
+ if(j.state==='nova')lines.push('Čeka se odluka restorana.')
+ else if(j.state==='realizovana'&&j.fee_para!=null){
+  lines.push(estimate(j.prep_minutes,j.at),'Provizija '+j.rate_percent+'% · '+(j.fee_para/100).toLocaleString('sr-Latn-RS')+' RSD')
+ }else if(j.state==='odbijena'||j.state==='otkazana')lines.push('Provizija · 0 RSD')
+ else if(j.state==='realizovana')lines.push('Provizija · 0 RSD (raniji test bez izabranog termina)')
+ return lines.join('\n')
+}
+async function deliverPending(env){
+ for(let i=0;i<3;i++){
+  if(!await drain(env))break
+  if(i<2)await new Promise(resolve=>setTimeout(resolve,1100))
+ }
+}
 async function drain(env){
  const jobs=await sql(env,`SELECT e.*,c.fee_para,c.rate_percent,o.prep_minutes,o.summary,o.total,o.state AS current_state FROM events e JOIN orders o ON o.id=e.oid LEFT JOIN pronto_commission c ON c.order_id=o.id
  WHERE e.sent=0 AND (e.dest='restaurant' OR EXISTS(SELECT 1 FROM bot WHERE owner IS NOT NULL)) AND e.due<=? AND NOT EXISTS(SELECT 1 FROM events p WHERE p.oid=e.oid AND p.dest=e.dest AND p.id<e.id AND p.sent=0)
@@ -50,12 +65,13 @@ async function drain(env){
   const claim=await sql(env,'UPDATE events SET due=?,attempt=attempt+1 WHERE id=? AND sent=0 AND due<=? AND attempt=?',now+60000,j.id,now,j.attempt).run()
   if(!claim.meta.changes)return
   const staff=j.dest==='restaurant'
-  const text='TEST · Pronto #'+j.oid+' · '+labels[j.state]+' · '+j.total+' RSD\n'+(staff?'NE PRIPREMATI HRANU\n'+j.summary:'Probna porudžbina preko sajta')+(!staff&&j.state==='realizovana'&&j.fee_para!=null?'\n'+estimate(j.prep_minutes,j.at)+'\nOsnovica za proviziju: '+j.total+' RSD\nProvizija '+j.rate_percent+'% · '+(j.fee_para/100).toLocaleString('sr-Latn-RS')+' RSD':'')
+  const text=staff?'TEST · Pronto #'+j.oid+' · '+labels[j.state]+' · '+j.total+' RSD\nNE PRIPREMATI HRANU\n'+j.summary:ownerMessage(j)
   try{
    if(!staff||j.current_state==='nova')await telegram(token,'sendMessage',{chat_id:b[j.dest],text,...(staff?{reply_markup:keyboard(j.oid,j.state)}:{})})
    await sql(env,'UPDATE events SET sent=1 WHERE id=?',j.id).run()
   }catch{if(j.attempt>=3)await sql(env,'UPDATE events SET sent=-1 WHERE id=?',j.id).run()}
  }))
+ return true
 }
 async function hook(u,env,b,ctx){
  const token=await vault(env.KEY,b.secret,false)
@@ -99,7 +115,7 @@ async function hook(u,env,b,ctx){
   await call('answerCallbackQuery',{callback_query_id:c.id,text:result}).catch(()=>{})
  }else if(m.text==='/start '+b.code&&b.code&&Date.now()<b.expiry&&id!==b.restaurant){
   const r=await sql(env,'UPDATE bot SET owner=?,code=NULL WHERE id=1 AND owner IS NULL AND code=? AND restaurant IS NOT ?',id,b.code,id).run()
-  if(r.meta.changes){ctx.waitUntil(drain(env));await say('Pronto TEST · Povezan je tvoj vlasnički nalog.')}
+  if(r.meta.changes){await say('Pronto TEST · Povezan je tvoj vlasnički nalog.');ctx.waitUntil(deliverPending(env))}
  }else if((m.text==='/start restoran'||m.text==='/restoran')&&id!==b.owner&&!b.restaurant){
   await say('Potvrdi broj restorana. Ovo je test bez pripreme hrane.',{keyboard:[[{text:'Potvrdi broj restorana',request_contact:true}]],resize_keyboard:true,one_time_keyboard:true})
  }else if(m.contact&&!b.restaurant&&id!==b.owner){
@@ -160,6 +176,7 @@ async function route(req,env,ctx){
    b=await config(env)
   }
   const orders=b?(await sql(env,'SELECT o.id,o.total,o.state,o.prep_minutes,(SELECT fee_para FROM pronto_commission WHERE order_id=o.id) AS feePara,max(e.sent=-1) failed,max(e.sent=0) pending FROM orders o JOIN events e ON e.oid=o.id GROUP BY o.id ORDER BY o.id DESC LIMIT 10').all()).results:[]
+  if(b?.owner&&orders.some(o=>o.pending)&&login)ctx.waitUntil(deliverPending(env))
   const commission=await sql(env,'SELECT count(*) AS n,coalesce(sum(base_rsd),0) AS base,coalesce(sum(fee_para),0) AS feePara FROM pronto_commission').first()
   return json({commission,bot:b?.username,owner:!!b?.owner,restaurant:!!b?.restaurant,code:b?.code,orders},200,login?{'Set-Cookie':'__Host-pronto='+session+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=86400'}:{})
  }
@@ -206,5 +223,5 @@ export default {
   }
   return res
  },
- async scheduled(_,env,ctx){ctx.waitUntil(drain(env))}
+ async scheduled(_,env,ctx){ctx.waitUntil(deliverPending(env))}
 }
