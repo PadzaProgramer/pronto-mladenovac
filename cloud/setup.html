@@ -30,13 +30,13 @@ async function refresh(path='/info',body){
  $('connect').hidden=!!data.bot
  $('links').hidden=!data.bot
  if(!data.bot)return
- $('owner').textContent=data.owner?'✓ Povezan':'Ovaj link je samo za tebe. Ne prosleđuj ga.'
+ $('owner').textContent=data.owner?'✓ Povezan':'Za dodatna obaveštenja poveži lični Telegram. Restoran može da prima testove i bez ovog koraka.'
  $('start').hidden=data.owner
  if(!data.owner)$('start').href='https://t.me/'+data.bot+'?start='+data.code
  $('restaurant').textContent=data.restaurant?'✓ Povezan':'Čeka potvrdu broja'
  $('instruction').hidden=data.restaurant
  $('bot').textContent='@'+data.bot
- $('shop').hidden=!(data.owner&&data.restaurant)
+ $('shop').hidden=!data.restaurant
  $('orders').replaceChildren(...data.orders.map(o=>{const p=document.createElement('p');p.textContent='#'+o.id+' · '+o.state+' · '+o.total+' RSD'+(o.failed?' · greška slanja':o.pending?' · slanje…':'');return p}))
  }catch(e){$('error').textContent=e.message}
  finally{busy=false}

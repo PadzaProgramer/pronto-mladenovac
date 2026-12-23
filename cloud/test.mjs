@@ -51,3 +51,31 @@ assert.equal(result[0].pending,0)
 assert.equal(db.prepare('SELECT count(*) n FROM events WHERE sent=1').get().n,4)
 assert.ok(!JSON.stringify(calls).includes(order.draft.phone))
 console.log('OK',result)
+env.CUSTOMER='client'
+db.exec('UPDATE bot SET owner=NULL')
+async function customer(path,data,expected=200,key=env.CUSTOMER){
+ const request=new Request('https://test.invalid'+path,{method:data?'POST':'OPTIONS',headers:{Origin:'https://padzaprogramer.github.io','X-Pronto-Test':key,'Content-Type':'application/json'},body:JSON.stringify(data)})
+ const r=await worker.fetch(request,env,{waitUntil:t=>tasks.push(t)})
+ await Promise.all(tasks)
+ assert.equal(r.status,expected)
+ if(path.startsWith('/api/'))assert.equal(r.headers.get('access-control-allow-origin'),'https://padzaprogramer.github.io')
+ return r.status===204?null:r.json()
+}
+await customer('/api/order',undefined,204)
+const sample={cart:[{n:'Serbiana',s:1,q:5},{n:'Serbiana',s:0,q:1},{n:'Pomfrit 150 g',s:0,q:3},{n:'Rolovani ćevapi u slanini',s:0,q:1}],method:'Dostava',total:7990,testOnly:true,token:crypto.randomUUID()}
+await customer('/api/order',sample,403,'wrong')
+await customer('/api/order',{...sample,total:7989},422)
+await customer('/info',{},403)
+await customer('/api/order',sample)
+await customer('/api/order',sample)
+const status=await customer('/api/status',{token:sample.token})
+assert.equal(status.sent,1)
+assert.equal(db.prepare('SELECT count(*) n FROM orders').get().n,2)
+assert.equal(db.prepare("SELECT count(*) n FROM events WHERE oid=? AND sent=1").get(status.id).n,1)
+assert.ok(calls.at(-1).text.includes('7990 RSD'))
+console.log('GitHub checkout OK',status)
+for(const [name,cost] of [['Domaća lepinja',80],['Kajmak 100 g',400]]){
+ const data={...sample,cart:[{n:name,s:0,q:1}],total:cost+200,token:crypto.randomUUID()}
+ await customer('/api/order',data)
+}
+assert.equal(calls.some(x=>x.chat_id===null),false)

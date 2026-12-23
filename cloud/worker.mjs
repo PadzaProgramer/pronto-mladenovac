@@ -30,7 +30,7 @@ function keyboard(id,state){
 }
 async function drain(env){
  const jobs=await sql(env,`SELECT e.*,o.summary,o.total,o.state AS current_state FROM events e JOIN orders o ON o.id=e.oid
- WHERE e.sent=0 AND e.due<=? AND NOT EXISTS(SELECT 1 FROM events p WHERE p.oid=e.oid AND p.dest=e.dest AND p.id<e.id AND p.sent=0)
+ WHERE e.sent=0 AND (e.dest='restaurant' OR EXISTS(SELECT 1 FROM bot WHERE owner IS NOT NULL)) AND e.due<=? AND NOT EXISTS(SELECT 1 FROM events p WHERE p.oid=e.oid AND p.dest=e.dest AND p.id<e.id AND p.sent=0)
  ORDER BY e.id LIMIT 8`,Date.now()).all()
  if(!jobs.results.length)return
  const b=await config(env),token=await vault(env.KEY,b.secret,false)
@@ -58,20 +58,20 @@ async function hook(u,env,b,ctx){
   let result='Akcija nije dostupna.'
   if(id===b.restaurant){
    const [oid,state]=String(c.data).split('|')
-   const o=await sql(env,'SELECT id,state,total FROM orders WHERE id=?',oid).first()
+   const o=await sql(env,'SELECT id,state,total,summary FROM orders WHERE id=?',oid).first()
    if(o&&next[o.state]?.includes(state)){
     const r=await sql(env,'UPDATE orders SET state=? WHERE id=? AND state=?',state,o.id,o.state).run()
     if(r.meta.changes){
      result=labels[state]
      ctx.waitUntil(drain(env))
-     await call('editMessageText',{chat_id:id,message_id:m.message_id,text:'TEST · Pronto #'+o.id+' · '+result+' · '+o.total+' RSD\nNE PRIPREMATI HRANU',reply_markup:keyboard(o.id,state)}).catch(()=>{})
+     await call('editMessageText',{chat_id:id,message_id:m.message_id,text:'TEST · Pronto #'+o.id+' · '+result+' · '+o.total+' RSD\nNE PRIPREMATI HRANU\n'+o.summary,reply_markup:keyboard(o.id,state)}).catch(()=>{})
     }
    }else result='Status je već promenjen.'
   }
   await call('answerCallbackQuery',{callback_query_id:c.id,text:result}).catch(()=>{})
  }else if(m.text==='/start '+b.code&&b.code&&Date.now()<b.expiry&&id!==b.restaurant){
   const r=await sql(env,'UPDATE bot SET owner=?,code=NULL WHERE id=1 AND owner IS NULL AND code=? AND restaurant IS NOT ?',id,b.code,id).run()
-  if(r.meta.changes)await say('Pronto TEST · Povezan je tvoj vlasnički nalog.')
+  if(r.meta.changes){ctx.waitUntil(drain(env));await say('Pronto TEST · Povezan je tvoj vlasnički nalog.')}
  }else if((m.text==='/start restoran'||m.text==='/restoran')&&id!==b.owner&&!b.restaurant){
   await say('Potvrdi broj restorana. Ovo je test bez pripreme hrane.',{keyboard:[[{text:'Potvrdi broj restorana',request_contact:true}]],resize_keyboard:true,one_time_keyboard:true})
  }else if(m.contact&&!b.restaurant&&id!==b.owner){
@@ -91,11 +91,15 @@ async function route(req,env,ctx){
   return json(true)
  }
  if(p==='/')return new Response(pages[p],{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}})
- if(post)check(req.headers.get('Origin')===url.origin,403)
+ const customer=customerRequest(req)
+ if(customer){
+  if(req.method==='OPTIONS')return new Response(null,{status:204})
+  check(post&&env.CUSTOMER&&req.headers.get('X-Pronto-Test')===env.CUSTOMER,403)
+ }else if(post)check(req.headers.get('Origin')===url.origin,403)
  const session=await digest('pronto:'+env.ACCESS+env.KEY)
  const login=p==='/login'&&post
  if(login)check((await body()).value===env.ACCESS,401)
- else check((req.headers.get('Cookie')||'').split(';').some(x=>x.trim()==='__Host-pronto='+session),401)
+ else if(!customer)check((req.headers.get('Cookie')||'').split(';').some(x=>x.trim()==='__Host-pronto='+session),401)
  if(Object.hasOwn(pages,p))return new Response(pages[p],{headers:{...headers,'Content-Type':(p.endsWith('.js')?'text/javascript':p.endsWith('.css')?'text/css':'text/html')+'; charset=utf-8'}})
  if(/^\/[\w.-]+\.(webp|jpg|mp4|png|svg|woff2)$/.test(p))return Response.redirect('https://padzaprogramer.github.io/pronto-mladenovac'+p,302)
  let b=await config(env)
@@ -130,9 +134,21 @@ async function route(req,env,ctx){
   const orders=b?(await sql(env,'SELECT o.id,o.total,o.state,max(e.sent=-1) failed,max(e.sent=0) pending FROM orders o JOIN events e ON e.oid=o.id GROUP BY o.id ORDER BY o.id DESC LIMIT 10').all()).results:[]
   return json({bot:b?.username,owner:!!b?.owner,restaurant:!!b?.restaurant,code:b?.code,orders},200,login?{'Set-Cookie':'__Host-pronto='+session+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=86400'}:{})
  }
+ if(p==='/api/status'){
+  const {token}=await body()
+  check(typeof token==='string'&&/^[a-f0-9-]{36}$/.test(token))
+  const row=await sql(env,"SELECT o.id,o.state,e.sent FROM orders o JOIN events e ON o.id=e.oid WHERE o.token=? AND e.dest='restaurant' AND e.state='nova'",token).first()
+  check(row,404)
+  return json({id:row.id,state:row.state,label:labels[row.state],sent:row.sent})
+ }
  if(p==='/api/order'){
-  check(b?.owner&&b.restaurant,409)
-  const payload=await body(),o=normalize(payload),t=payload.token
+  check(b?.restaurant,409)
+  const payload=await body(),t=payload.token
+  if(payload.testOnly){
+   // Keep buyer identity and location entirely on the device in the pilot.
+   payload.draft={method:payload.method,customer:'Test',phone:'0000000',street:'Test',building:'1',town:'Test'}
+  }
+  const o=normalize(payload)
   check(typeof t==='string'&&/^[a-f0-9-]{36}$/.test(t))
   const summary=[o.method,...o.items.map(x=>x.q+' × '+x.name+' '+x.opts.join(', '))].join('\n').slice(0,3200)
   const d=await digest(JSON.stringify([o.total,summary]))
@@ -144,7 +160,21 @@ async function route(req,env,ctx){
  }
  return json({},404)
 }
+function customerRequest(req){
+ return req.headers.get('Origin')==='https://padzaprogramer.github.io'&&['/api/order','/api/status'].includes(new URL(req.url).pathname)
+}
 export default {
- async fetch(req,env,ctx){try{return await route(req,env,ctx)}catch(e){return json({},e.status||500)}},
+ async fetch(req,env,ctx){
+  let res
+  try{res=await route(req,env,ctx)}catch(e){res=json({},e.status||500)}
+  if(customerRequest(req)){
+   res.headers.set('Access-Control-Allow-Origin','https://padzaprogramer.github.io')
+   res.headers.set('Access-Control-Allow-Headers','content-type,x-pronto-test')
+   res.headers.set('Access-Control-Allow-Methods','POST,OPTIONS')
+   res.headers.set('Access-Control-Max-Age','600')
+   res.headers.set('Vary','Origin')
+  }
+  return res
+ },
  async scheduled(_,env,ctx){ctx.waitUntil(drain(env))}
 }
