@@ -5,6 +5,7 @@ import './build.mjs'
 const worker=(await import('/tmp/pronto-worker.mjs')).default
 const db=new DatabaseSync(':memory:')
 db.exec(readFileSync('cloud/schema.sql','utf8'))
+db.exec(readFileSync('cloud/002-prep.sql','utf8'))
 const env={DB:{prepare(q){return {bind(...p){let s=db.prepare(q);return {first:()=>s.get(...p),run:()=>({meta:s.run(...p)}),all:()=>({results:s.all(...p)})}}}}},KEY:'x'.repeat(32),ACCESS:'demo',PHONE:'381660000000',HOOK:'secret'}
 const tasks=[],calls=[]
 global.fetch=async(url,opt)=>{
@@ -36,12 +37,27 @@ const order={cart:[{n:'Serbiana',s:1,q:1}],draft:{customer:'QA',phone:'060000000
 await req('/api/order',{...order,total:1},422)
 await req('/api/order',order)
 await req('/api/order',order)
-const cb=(id,status)=>req('/telegram',{callback_query:{from:{id},message:{chat:{type:'private',id},message_id:555},id:'123',data:'1|'+status}})
+const cb=(id,status,oid=1)=>req('/telegram',{callback_query:{from:{id},message:{chat:{type:'private',id},message_id:555},id:'123',data:oid+'|'+status}})
 await cb(1,'prihvacena')
 await cb(2,'realizovana')
 assert.equal((await req('/info')).orders[0].state,'nova')
+const lastButtons=()=>calls.filter(x=>x.reply_markup?.inline_keyboard).at(-1).reply_markup.inline_keyboard.flat()
+assert.deepEqual(calls.find(x=>x.reply_markup?.inline_keyboard).reply_markup.inline_keyboard[0].map(x=>x.style),['success','danger'])
 await cb(2,'prihvacena')
+assert.equal((await req('/info')).orders[0].state,'nova')
+assert.deepEqual(lastButtons().map(b=>b.text),['30 min','45 min','60 min','90 min','Nazad'])
+await cb(2,'back')
+assert.equal(lastButtons()[0].text,'Prihvati')
 await cb(2,'prihvacena')
+await cb(2,'prep35')
+await cb(1,'prep30')
+assert.equal((await req('/info')).orders[0].state,'nova')
+await cb(2,'prep45')
+await cb(2,'prep30')
+const accepted=await req('/api/status',{token:order.token})
+assert.equal(accepted.minutes,45)
+assert.match(accepted.label,/45 min · Spremno oko [0-9]{2}:[0-9]{2}/)
+assert.equal(accepted.readyAt,db.prepare("SELECT at FROM events WHERE oid=1 AND state='prihvacena'").get().at+2700000)
 await cb(2,'realizovana')
 await cb(2,'otkazana')
 const result=(await req('/info')).orders
@@ -79,3 +95,18 @@ for(const [name,cost] of [['Domaća lepinja',80],['Kajmak 100 g',400]]){
  await customer('/api/order',data)
 }
 assert.equal(calls.some(x=>x.chat_id===null),false)
+
+await cb(2,'odbijena',status.id)
+const rejected=await customer('/api/status',{token:sample.token})
+assert.match(rejected.message,/Izvinjavamo se/)
+assert.equal(rejected.minutes,null)
+for(const minutes of [30,45,60,90]){
+ const token=crypto.randomUUID()
+ const {id}=await customer('/api/order',{...sample,token})
+ await cb(2,'prihvacena',id)
+ await cb(2,'prep'+minutes,id)
+ const state=await customer('/api/status',{token})
+ assert.equal(state.minutes,minutes)
+ assert.equal(state.state,'prihvacena')
+}
+console.log('OK · 30/45/60/90, styles, back, rejection, duplicate, invalid and unauthorized actions')

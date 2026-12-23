@@ -25,11 +25,22 @@ const sql=(env,q,...p)=>env.DB.prepare(q).bind(...p)
 const config=env=>sql(env,'SELECT * FROM bot WHERE id=1').first()
 const labels={nova:'Nova',prihvacena:'Prihvaćena',odbijena:'Odbijena',otkazana:'Otkazana',realizovana:'Realizovana'}
 const buttons={prihvacena:'Prihvati',odbijena:'Odbij',otkazana:'Otkaži',realizovana:'Potvrdi realizaciju'}
+const durations=[30,45,60,90]
 function keyboard(id,state){
- return {inline_keyboard:[(next[state]||[]).filter(s=>state!=='nova'||s!=='otkazana').map(s=>({text:buttons[s],callback_data:id+'|'+s}))].filter(r=>r.length)}
+ const button=(text,action,style)=>({text,callback_data:id+'|'+action,style})
+ if(state==='choose'){
+  const times=durations.map(t=>button(t+' min','prep'+t,'success'))
+  return {inline_keyboard:[times.slice(0,2),times.slice(2),[button('Nazad','back','primary')]]}
+ }
+ return {inline_keyboard:[(next[state]||[]).filter(s=>state!=='nova'||s!=='otkazana').map(s=>button(buttons[s],s,['odbijena','otkazana'].includes(s)?'danger':'success'))].filter(r=>r.length)}
 }
+const clock=at=>new Intl.DateTimeFormat('sr-Latn-RS',{timeZone:'Europe/Belgrade',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(at)
+function estimate(min,accepted){
+ return min&&accepted?'Priprema '+min+' min · Spremno oko '+clock(accepted+min*60000):''
+}
+const apology='Izvinjavamo se, trenutno ne možemo da prihvatimo vašu porudžbinu. Hvala vam na razumevanju. Picerija Pronto'
 async function drain(env){
- const jobs=await sql(env,`SELECT e.*,o.summary,o.total,o.state AS current_state FROM events e JOIN orders o ON o.id=e.oid
+ const jobs=await sql(env,`SELECT e.*,o.prep_minutes,o.summary,o.total,o.state AS current_state FROM events e JOIN orders o ON o.id=e.oid
  WHERE e.sent=0 AND (e.dest='restaurant' OR EXISTS(SELECT 1 FROM bot WHERE owner IS NOT NULL)) AND e.due<=? AND NOT EXISTS(SELECT 1 FROM events p WHERE p.oid=e.oid AND p.dest=e.dest AND p.id<e.id AND p.sent=0)
  ORDER BY e.id LIMIT 8`,Date.now()).all()
  if(!jobs.results.length)return
@@ -39,7 +50,7 @@ async function drain(env){
   const claim=await sql(env,'UPDATE events SET due=?,attempt=attempt+1 WHERE id=? AND sent=0 AND due<=? AND attempt=?',now+60000,j.id,now,j.attempt).run()
   if(!claim.meta.changes)return
   const staff=j.dest==='restaurant'
-  const text='TEST · Pronto #'+j.oid+' · '+labels[j.state]+' · '+j.total+' RSD\n'+(staff?'NE PRIPREMATI HRANU\n'+j.summary:'Probna porudžbina preko sajta')
+  const text='TEST · Pronto #'+j.oid+' · '+labels[j.state]+' · '+j.total+' RSD\n'+(staff?'NE PRIPREMATI HRANU\n'+j.summary:'Probna porudžbina preko sajta')+(j.state==='prihvacena'?'\n'+estimate(j.prep_minutes,j.at):'')
   try{
    if(!staff||j.current_state==='nova')await telegram(token,'sendMessage',{chat_id:b[j.dest],text,...(staff?{reply_markup:keyboard(j.oid,j.state)}:{})})
    await sql(env,'UPDATE events SET sent=1 WHERE id=?',j.id).run()
@@ -57,16 +68,33 @@ async function hook(u,env,b,ctx){
  if(c){
   let result='Akcija nije dostupna.'
   if(id===b.restaurant){
-   const [oid,state]=String(c.data).split('|')
-   const o=await sql(env,'SELECT id,state,total,summary FROM orders WHERE id=?',oid).first()
-   if(o&&next[o.state]?.includes(state)){
-    const r=await sql(env,'UPDATE orders SET state=? WHERE id=? AND state=?',state,o.id,o.state).run()
-    if(r.meta.changes){
-     result=labels[state]
-     ctx.waitUntil(drain(env))
-     await call('editMessageText',{chat_id:id,message_id:m.message_id,text:'TEST · Pronto #'+o.id+' · '+result+' · '+o.total+' RSD\nNE PRIPREMATI HRANU\n'+o.summary,reply_markup:keyboard(o.id,state)}).catch(()=>{})
+   const [oid,action]=String(c.data).split('|')
+   const o=await sql(env,'SELECT id,state,total,summary,prep_minutes FROM orders WHERE id=?',oid).first()
+   const minutes=durations.find(n=>action==='prep'+n)
+   const state=minutes?'prihvacena':action
+   if(o){
+    let display=o.state
+    result='Status je već promenjen.'
+    if(o.state==='nova'&&['prihvacena','back'].includes(action)){
+     display=action==='back'?'nova':'choose'
+     result=display==='choose'?'Izaberite vreme pripreme':'Izaberite odgovor'
+    }else if(next[o.state]?.includes(state)&&(state!=='prihvacena'||minutes)){
+     const r=await sql(env,'UPDATE orders SET state=?,prep_minutes=COALESCE(?,prep_minutes) WHERE id=? AND state=?',state,minutes||null,o.id,o.state).run()
+     if(r.meta.changes){
+      result=labels[state]
+      ctx.waitUntil(drain(env))
+     }
+     display=null
     }
-   }else result='Status je već promenjen.'
+    const current=await sql(env,"SELECT o.state,o.prep_minutes,e.at FROM orders o LEFT JOIN events e ON e.oid=o.id AND e.state='prihvacena' AND e.dest='owner' WHERE o.id=?",o.id).first()
+    if(!display||current.state!==o.state)display=current.state
+    const detail=display==='choose'?'Za koliko minuta će porudžbina biti spremna?':estimate(current.prep_minutes,current.at)
+    const text=['TEST · Pronto #'+o.id+' · '+labels[current.state]+' · '+o.total+' RSD','NE PRIPREMATI HRANU',o.summary,detail].filter(Boolean).join('\n')
+    if(m.text!==text||display==='choose'||action==='back'){
+     try{await call('editMessageText',{chat_id:id,message_id:m.message_id,text,reply_markup:keyboard(o.id,display)})}
+     catch{result='Proverite status i pokušajte ponovo.'}
+    }
+   }
   }
   await call('answerCallbackQuery',{callback_query_id:c.id,text:result}).catch(()=>{})
  }else if(m.text==='/start '+b.code&&b.code&&Date.now()<b.expiry&&id!==b.restaurant){
@@ -131,15 +159,16 @@ async function route(req,env,ctx){
    await sql(env,'UPDATE bot SET code=?,expiry=? WHERE id=1 AND owner IS NULL AND expiry<?',random(),Date.now()+900000,Date.now()).run()
    b=await config(env)
   }
-  const orders=b?(await sql(env,'SELECT o.id,o.total,o.state,max(e.sent=-1) failed,max(e.sent=0) pending FROM orders o JOIN events e ON e.oid=o.id GROUP BY o.id ORDER BY o.id DESC LIMIT 10').all()).results:[]
+  const orders=b?(await sql(env,'SELECT o.id,o.total,o.state,o.prep_minutes,max(e.sent=-1) failed,max(e.sent=0) pending FROM orders o JOIN events e ON e.oid=o.id GROUP BY o.id ORDER BY o.id DESC LIMIT 10').all()).results:[]
   return json({bot:b?.username,owner:!!b?.owner,restaurant:!!b?.restaurant,code:b?.code,orders},200,login?{'Set-Cookie':'__Host-pronto='+session+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=86400'}:{})
  }
  if(p==='/api/status'){
   const {token}=await body()
   check(typeof token==='string'&&/^[a-f0-9-]{36}$/.test(token))
-  const row=await sql(env,"SELECT o.id,o.state,e.sent FROM orders o JOIN events e ON o.id=e.oid WHERE o.token=? AND e.dest='restaurant' AND e.state='nova'",token).first()
+  const row=await sql(env,"SELECT o.id,o.state,o.prep_minutes,a.at,e.sent FROM orders o JOIN events e ON o.id=e.oid LEFT JOIN events a ON a.oid=o.id AND a.state='prihvacena' AND a.dest='owner' WHERE o.token=? AND e.dest='restaurant' AND e.state='nova'",token).first()
   check(row,404)
-  return json({id:row.id,state:row.state,label:labels[row.state],sent:row.sent})
+  const message=row.state==='odbijena'?apology:row.state==='prihvacena'?estimate(row.prep_minutes,row.at):''
+  return json({id:row.id,state:row.state,label:[labels[row.state],message].filter(Boolean).join(' · '),message,minutes:row.prep_minutes,readyAt:row.prep_minutes&&row.at?row.at+row.prep_minutes*60000:null,sent:row.sent})
  }
  if(p==='/api/order'){
   check(b?.restaurant,409)

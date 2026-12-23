@@ -37,7 +37,7 @@ async function refresh(path='/info',body){
  $('instruction').hidden=data.restaurant
  $('bot').textContent='@'+data.bot
  $('shop').hidden=!data.restaurant
- $('orders').replaceChildren(...data.orders.map(o=>{const p=document.createElement('p');p.textContent='#'+o.id+' · '+o.state+' · '+o.total+' RSD'+(o.failed?' · greška slanja':o.pending?' · slanje…':'');return p}))
+ $('orders').replaceChildren(...data.orders.map(o=>{const p=document.createElement('p');p.textContent='#'+o.id+' · '+o.state+' · '+o.total+' RSD'+(o.prep_minutes?' · '+o.prep_minutes+' min':'')+(o.failed?' · greška slanja':o.pending?' · slanje…':'');return p}))
  }catch(e){$('error').textContent=e.message}
  finally{busy=false}
 }

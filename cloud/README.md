@@ -13,3 +13,7 @@ Iz korena projekta sa Node 24 pokrenuti `node cloud/test.mjs`. Test kreira privr
 Worker koristi DB vezu ka izolovanoj D1 bazi sa cloud/schema.sql. Tajne CUSTOMER (zaseban ključ za test kupca), ACCESS, KEY (32 ili više nasumičnih ASCII znakova), HOOK i PHONE (međunarodne cifre bez znaka plus) ostaju u Cloudflare-u. Rotacija KEY zahteva prethodnu migraciju šifrovanog tokena, a promena HOOK ponovno podešavanje webhooka. Ne objavljivati pristupni kod, token ili link za uparivanje. Pre stvarnog puštanja proveriti ceo tok sa oba Telegram naloga, dogovoriti politiku čuvanja, zaštitu javne korpe, način potvrde plaćanja i rezervni kanal.
 
 Za probu iz sačuvane korpe na GitHub Pages koristi privatni link sa parametrom korpa=1 i fragmentom test koji sadrži CUSTOMER. Pristup kupca ne daje administratorska prava. Stranica uklanja fragment i pamti pristup u istom pregledaču. Bez poziva prethodni javni tok ostaje aktivan.
+
+## Vreme pripreme i poruka kupcu
+
+Nakon schema.sql primeni 002-prep.sql jednom po bazi. Postojeće porudžbine nemaju naknadno upisano vreme pripreme. Prihvati prvo otvara izbor vremena. Tek izbor 30, 45, 60 ili 90 minuta čuva prihvatanje i procenu, računatu od događaja prihvatanja u zoni Europe/Belgrade. Procena se odnosi na završetak pripreme. Odbij prikazuje kupcu izvinjenje na sajtu. Pregledač obnavlja praćenje na istom uređaju do 24 sata. Slanje kupcu van sajta nije aktivno.
