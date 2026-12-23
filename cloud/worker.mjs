@@ -114,9 +114,23 @@ async function hook(u,env,b,ctx){
     const current=await sql(env,"SELECT o.state,o.prep_minutes,e.at FROM orders o LEFT JOIN events e ON e.oid=o.id AND e.state=o.state AND e.dest='owner' WHERE o.id=?",o.id).first()
     if(!display||current.state!==o.state)display=current.state
     const detail=display==='choose'?'Izaberite vreme pripreme. Izborom vremena konačno potvrđujete porudžbinu.':estimate(current.prep_minutes,current.at)
-    const text=[b.owner===b.restaurant?'🍕 RESTORAN':'','TEST · Pronto #'+o.id+' · '+labels[current.state]+' · '+o.total+' RSD','NE PRIPREMATI HRANU',o.summary,detail,current.state==='nova'?locked:current.state==='realizovana'?await privateDetails(env,o.id):''].filter(Boolean).join('\n')
+    const contact=current.state==='realizovana'?await privateDetails(env,o.id):''
+    const text=[b.owner===b.restaurant?'🍕 RESTORAN':'','TEST · Pronto #'+o.id+' · '+labels[current.state]+' · '+o.total+' RSD','NE PRIPREMATI HRANU',o.summary,detail,current.state==='nova'?locked:contact].filter(Boolean).join('\n')
     if(m.text!==text||display==='choose'||action==='back'){
-     try{await call('editMessageText',{chat_id:id,message_id:m.message_id,text,reply_markup:keyboard(o.id,display)})}
+     try{
+      const edit=await call('editMessageText',{chat_id:id,message_id:m.message_id,text,reply_markup:keyboard(o.id,display)})
+      const confirmed=Date.now()
+      if(contact){
+       if(!Number.isSafeInteger(edit?.message_id)||edit.message_id!==m.message_id||
+          String(edit.chat?.id)!==id||edit.text!==text)throw Error('Unverified edit')
+       const edited=Number.isSafeInteger(edit.edit_date)&&edit.edit_date>0?edit.edit_date*1000:null
+       const record=()=>sql(env,`INSERT INTO contact_disclosures(order_id,message_id,telegram_edit_ms,confirmed_ms)
+        VALUES(?,?,?,?) ON CONFLICT(order_id) DO UPDATE SET message_id=excluded.message_id,
+        telegram_edit_ms=excluded.telegram_edit_ms,confirmed_ms=excluded.confirmed_ms
+        WHERE excluded.confirmed_ms<contact_disclosures.confirmed_ms`,o.id,edit.message_id,edited,confirmed).run()
+       try{await record()}catch{await record()}
+      }
+     }
      catch{result='Proverite status i pokušajte ponovo.'}
     }
    }
@@ -218,7 +232,7 @@ async function route(req,env,ctx){
    await sql(env,'UPDATE bot SET code=?,expiry=? WHERE id=1 AND owner IS NULL AND expiry<?',random(),Date.now()+900000,Date.now()).run()
    b=await config(env)
   }
-  const orders=b?(await sql(env,'SELECT o.id,o.total,o.state,o.prep_minutes,(SELECT fee_para FROM pronto_commission WHERE order_id=o.id) AS feePara,max(e.sent=-1) failed,max(e.sent=0) pending FROM orders o JOIN events e ON e.oid=o.id GROUP BY o.id ORDER BY o.id DESC LIMIT 10').all()).results:[]
+  const orders=b?(await sql(env,'SELECT o.id,o.total,o.state,o.prep_minutes,(SELECT fee_para FROM pronto_commission WHERE order_id=o.id) AS feePara,d.confirmed_ms,d.telegram_edit_ms,p.synthetic,max(e.sent=-1) failed,max(e.sent=0) pending FROM orders o JOIN events e ON e.oid=o.id LEFT JOIN contact_disclosures d ON d.order_id=o.id LEFT JOIN protection p ON p.oid=o.id GROUP BY o.id ORDER BY o.id DESC LIMIT 10').all()).results:[]
   if(b?.owner&&orders.some(o=>o.pending)&&login)ctx.waitUntil(deliverPending(env))
   const commission=await sql(env,'SELECT count(*) AS n,coalesce(sum(base_rsd),0) AS base,coalesce(sum(fee_para),0) AS feePara FROM pronto_commission').first()
   return json({commission,bot:b?.username,owner:!!b?.owner,restaurant:!!b?.restaurant,dual:!!b?.owner&&b.owner===b.restaurant,code:b?.code,orders},200,login?{'Set-Cookie':'__Host-pronto='+session+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=86400'}:{})
@@ -264,7 +278,7 @@ async function route(req,env,ctx){
   check(summary.length+details.length<3650,413)
   const d=await digest(JSON.stringify([o.total,summary,await digest(env.KEY+details)]))
   await env.DB.batch([sql(env,'INSERT OR IGNORE INTO orders(token,digest,total,summary,created) SELECT ?,?,?,?,? WHERE (SELECT COUNT(*) FROM orders WHERE created>?)<10',t,d,o.total,summary,Date.now(),Date.now()-60000),
-   sql(env,"INSERT OR IGNORE INTO protection(oid,sealed) SELECT id,? FROM orders WHERE token=? AND digest=? AND state='nova'",sealed,t,d)])
+   sql(env,"INSERT OR IGNORE INTO protection(oid,sealed,synthetic) SELECT id,?,? FROM orders WHERE token=? AND digest=? AND state='nova'",sealed,payload.testOnly?1:0,t,d)])
   const old=await sql(env,'SELECT id,digest,created,state FROM orders WHERE token=?',t).first()
   check(old,429);check(old.digest===d,409)
   ctx.waitUntil(drain(env))

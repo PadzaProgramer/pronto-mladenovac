@@ -46,7 +46,9 @@ async function refresh(path='/info',body){
  const {n,base}=data.commission
  $('base').textContent='Broj porudžbina · '+n+' / Osnovica · '+fmt(base)
  $('amount').textContent='Tvoja provizija (10%) · '+fmt(data.commission.feePara/100)
- $('orders').replaceChildren(...data.orders.map(o=>{const p=document.createElement('p');p.textContent='#'+o.id+' · '+o.state+' · '+o.total+' RSD'+(o.prep_minutes?' · '+o.prep_minutes+' min':'')+(o.feePara!=null?' · Provizija '+fmt(o.feePara/100):'')+(o.failed?' · greška slanja':o.pending?' · slanje…':'');return p}))
+ const stamp=ms=>new Intl.DateTimeFormat('sr-Latn-RS',{timeZone:'Europe/Belgrade',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',fractionalSecondDigits:3,hourCycle:'h23'}).format(ms)
+ const disclosure=o=>o.confirmed_ms?' · Telegram potvrdio prikaz '+(o.synthetic===1?'probnih podataka':o.synthetic===0?'unetih podataka':'kontakta')+' · potvrda primljena '+stamp(o.confirmed_ms)+(o.telegram_edit_ms?' · izmena '+stamp(o.telegram_edit_ms).slice(0,-4):''):o.feePara!=null?' · Nema zabeležene potvrde prikaza kontakta':''
+ $('orders').replaceChildren(...data.orders.map(o=>{const p=document.createElement('p');p.textContent='#'+o.id+' · '+o.state+' · '+o.total+' RSD'+(o.prep_minutes?' · '+o.prep_minutes+' min':'')+(o.feePara!=null?' · Provizija '+fmt(o.feePara/100):'')+(o.failed?' · greška slanja':o.pending?' · slanje…':'')+disclosure(o);return p}))
  }catch(e){$('error').textContent=e.message}
  finally{busy=false}
 }

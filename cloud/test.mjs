@@ -9,11 +9,17 @@ db.exec(readFileSync('cloud/002-prep.sql','utf8'))
 db.exec(readFileSync('cloud/003-commission.sql','utf8'))
 db.exec(readFileSync('cloud/004-pronto-rate.sql','utf8'))
 db.exec(readFileSync('cloud/005-protection.sql','utf8'))
+db.exec(readFileSync('cloud/006-disclosure.sql','utf8'))
 const env={DB:{batch:stmts=>stmts.map(s=>s.run()),prepare(q){return {bind(...p){let s=db.prepare(q);return {first:()=>s.get(...p),run:()=>({meta:s.run(...p)}),all:()=>({results:s.all(...p)})}}}}},KEY:'x'.repeat(32),ACCESS:'demo',PHONE:'381660000000',HOOK:'secret'}
 const tasks=[],calls=[]
+let editMode='ok'
 global.fetch=async(url,opt)=>{
  const data=JSON.parse(opt.body||'{}')
  calls.push(data)
+ if(url.endsWith('editMessageText')){
+  if(editMode==='failed')return Response.json({ok:false,error_code:400})
+  return Response.json({ok:true,result:{message_id:data.message_id,chat:{id:editMode==='wrong'?999:Number(data.chat_id)},text:editMode==='blank'?'':data.text,edit_date:Math.floor(Date.now()/1000)}})
+ }
  return Response.json({ok:true,result:url.endsWith('getMe')?{username:'ProntoMladenovacOrdersBot'}:{}})
 }
 let cookie=''
@@ -230,3 +236,25 @@ await cb(1,'odbijena',other.id)
 await customer('/api/feedback',{...other,answer:'fulfilled'})
 assert.ok(calls.some(c=>c.chat_id==='1'&&c.text?.includes('VLASNIK')&&c.text.includes('Kupac navodi')))
 console.log('OK dual-role pilot with no phone, previous restaurant blocked')
+const log=id=>db.prepare('SELECT * FROM contact_disclosures WHERE order_id=?').get(id)
+assert.ok(log(dual.id)?.telegram_edit_ms)
+assert.equal(log(other.id),undefined)
+const probe=await make()
+await cb(1,'prihvacena',probe.id)
+assert.equal(log(probe.id),undefined)
+for(editMode of ['failed','wrong','blank']){
+ await cb(1,'prep45',probe.id)
+ assert.equal(log(probe.id),undefined)
+}
+editMode='ok'
+await cb(1,'prep45',probe.id)
+const first=log(probe.id)
+assert.equal(first.message_id,555)
+assert.ok(first.confirmed_ms>=first.telegram_edit_ms)
+await cb(1,'prep45',probe.id)
+assert.deepEqual(log(probe.id),first)
+const info=(await req('/info')).orders.find(x=>x.id===probe.id)
+assert.equal(info.confirmed_ms,first.confirmed_ms)
+assert.equal(info.synthetic,1)
+assert.equal(db.prepare('SELECT COUNT(*) n FROM commission_entries WHERE order_id=?').get(probe.id).n,1)
+console.log('OK first verified disclosure, wrong chat, missing contact, failure, retry and duplicate')

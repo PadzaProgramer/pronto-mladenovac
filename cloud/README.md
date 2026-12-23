@@ -20,7 +20,7 @@ Za probu iz sačuvane korpe na GitHub Pages koristi privatni link sa parametrom 
 
 ## Vreme pripreme i poruka kupcu
 
-Nakon schema.sql primeni 002-prep.sql, 003-commission.sql, 004-pronto-rate.sql i 005-protection.sql redom jednom po bazi. Postojeće porudžbine nemaju naknadno upisano vreme pripreme. Prihvati prvo otvara izbor vremena. Tek izbor 30, 45, 60 ili 90 minuta zaključuje porudžbinu kao realizovanu i čuva procenu, računatu od trenutka izbora u zoni Europe/Belgrade. Procena se odnosi na završetak pripreme. Odbij prikazuje kupcu izvinjenje na sajtu. Pregledač obnavlja praćenje na istom uređaju do 24 sata. Slanje kupcu van sajta nije aktivno.
+Nakon schema.sql primeni 002-prep.sql, 003-commission.sql, 004-pronto-rate.sql, 005-protection.sql i 006-disclosure.sql redom jednom po bazi. Postojeće porudžbine nemaju naknadno upisano vreme pripreme. Prihvati prvo otvara izbor vremena. Tek izbor 30, 45, 60 ili 90 minuta zaključuje porudžbinu kao realizovanu i čuva procenu, računatu od trenutka izbora u zoni Europe/Belgrade. Procena se odnosi na završetak pripreme. Odbij prikazuje kupcu izvinjenje na sajtu. Pregledač obnavlja praćenje na istom uređaju do 24 sata. Slanje kupcu van sajta nije aktivno.
 
 ## Probni obračun
 
@@ -39,3 +39,7 @@ Anketa je vezana za token odbijene porudžbine. Jedan od tri odgovora može biti
 Komanda /rizik u privatnom razgovoru vlasnika sa botom prikazuje poslednjih 30 dana od uvođenja zaštite. Izveštaj stiže i uz odbijanje. Neuspešne porudžbine su odbijene, otkazane ili bez odgovora bar pet minuta. Porudžbine koje čekaju kraće ne ulaze u imenilac. Kašnjenja se prikazuju odvojeno i mogu uključivati naknadno prihvaćene porudžbine.
 
 Probni pragovi za Pronto uključuju žuti signal od 10% i crveni od 20% uz najmanje deset ishoda. Poseban signal nastaje ako je najmanje pet odluka za iznose od 3.000 RSD naviše, bar 40% njih su odbijanja i ta stopa je viša nego kod manjih porudžbina. Prijava kupca da je odbijena porudžbina ostvarena odmah pokreće proveru. Sve brojke u ovoj bazi odnose se na testove.
+
+## Potvrda izmene poruke
+
+Od migracije 006 privatni pregled prikazuje prvu potvrđenu izmenu poruke koja sadrži kontakt. Worker proverava razgovor, identifikator poruke i vraćeni tekst. Tabela contact_disclosures sadrži samo brojeve porudžbine i poruke, Telegramovo vreme izmene (telegram_edit_ms, preciznost jedne sekunde ako je dostupno) i vreme prijema odgovora (confirmed_ms, milisekunde). Prikaz koristi vreme u Beogradu. Potvrda ne dokazuje čitanje poruke. Za prethodne porudžbine nema retroaktivne potvrde. Oznaka synthetic u protection razlikuje probni kontakt od podataka unetih u obrazac.
