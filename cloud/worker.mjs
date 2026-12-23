@@ -124,6 +124,9 @@ async function hook(u,env,b,ctx){
   if(r.meta.changes)await say('Pronto TEST · Restoran povezan. Ne pripremaj hranu.')
  }
 }
+function waitInfo(row,env){
+ return row.state==='nova'?{waitMs:Math.max(0,Math.min(180000,row.created+180000-Date.now())),phone:'+'+env.PHONE}:{}
+}
 async function route(req,env,ctx){
  const url=new URL(req.url),p=url.pathname
  const post=req.method==='POST'
@@ -183,10 +186,10 @@ async function route(req,env,ctx){
  if(p==='/api/status'){
   const {token}=await body()
   check(typeof token==='string'&&/^[a-f0-9-]{36}$/.test(token))
-  const row=await sql(env,"SELECT o.id,o.state,o.prep_minutes,a.at,e.sent FROM orders o JOIN events e ON o.id=e.oid LEFT JOIN events a ON a.oid=o.id AND a.state=o.state AND a.dest='owner' WHERE o.token=? AND e.dest='restaurant' AND e.state='nova'",token).first()
+  const row=await sql(env,"SELECT o.id,o.state,o.created,o.prep_minutes,a.at,e.sent FROM orders o JOIN events e ON o.id=e.oid LEFT JOIN events a ON a.oid=o.id AND a.state=o.state AND a.dest='owner' WHERE o.token=? AND e.dest='restaurant' AND e.state='nova'",token).first()
   check(row,404)
   const message=row.state==='odbijena'?apology:estimate(row.prep_minutes,row.at)
-  return json({id:row.id,state:row.state,label:[row.state==='realizovana'&&row.prep_minutes?'Prihvaćena':labels[row.state],message].filter(Boolean).join(' · '),message,minutes:row.prep_minutes,readyAt:row.prep_minutes&&row.at?row.at+row.prep_minutes*60000:null,sent:row.sent})
+  return json({...waitInfo(row,env),id:row.id,state:row.state,label:[row.state==='realizovana'&&row.prep_minutes?'Prihvaćena':labels[row.state],message].filter(Boolean).join(' · '),message,minutes:row.prep_minutes,readyAt:row.prep_minutes&&row.at?row.at+row.prep_minutes*60000:null,sent:row.sent})
  }
  if(p==='/api/order'){
   check(b?.restaurant,409)
@@ -200,10 +203,10 @@ async function route(req,env,ctx){
   const summary=[o.method,...o.items.map(x=>x.q+' × '+x.name+' '+x.opts.join(', '))].join('\n').slice(0,3200)
   const d=await digest(JSON.stringify([o.total,summary]))
   await sql(env,'INSERT OR IGNORE INTO orders(token,digest,total,summary,created) SELECT ?,?,?,?,? WHERE (SELECT COUNT(*) FROM orders WHERE created>?)<10',t,d,o.total,summary,Date.now(),Date.now()-60000).run()
-  const old=await sql(env,'SELECT id,digest FROM orders WHERE token=?',t).first()
+  const old=await sql(env,'SELECT id,digest,created,state FROM orders WHERE token=?',t).first()
   check(old,429);check(old.digest===d,409)
   ctx.waitUntil(drain(env))
-  return json({id:old.id})
+  return json({id:old.id,...waitInfo(old,env)})
  }
  return json({},404)
 }

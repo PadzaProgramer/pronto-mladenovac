@@ -23,17 +23,62 @@
  }
  const waiting='pronto-waiting-v2'
  const watches=new Map()
- function watch(id,token){
+ const timeoutText='Prošla su 3 minuta bez potvrde. Pozovi restoran i navedi broj porudžbine. Nemoj je slati ponovo.'
+ function callLink(number){
+  if(!/^\+381\d{8,9}$/.test(number))return null
+  const link=document.createElement('a')
+  link.className='pill prontoCall'
+  link.href='tel:'+number
+  link.textContent='Pozovi restoran · '+number.replace(/^\+381(\d\d)(\d{3})(\d+)$/,'0$1 $2 $3')
+  link.style.cssText='display:flex;justify-content:center;align-items:center;min-height:48px;width:100%;margin:14px 0 4px;padding:12px 8px;border-radius:999px;background:#a92c18;color:white;font:700 15px/1.35 system-ui;text-decoration:none;text-align:center;box-sizing:border-box'
+  return link
+ }
+ function watch(id,token,at,phone){
   if(watches.has(token))return
-  let timer
+  let timer,ticker,stopped=false,waitingNow=true,deadline=at+180000,reminded=false,received=false
   const notice=document.createElement('aside')
   notice.setAttribute('role','status')
   notice.style.cssText='position:fixed;z-index:12000;left:50%;transform:translateX(-50%);top:12px;width:min(92vw,480px);padding:18px;box-sizing:border-box;border-radius:20px;background:#fff7e5;color:#282019;box-shadow:0 8px 32px #0003;font:16px/1.45 system-ui'
-  function show(data,text){
+  function current(){
    const el=$('#orderProgress')
-   if(el&&el.dataset.order===String(id)&&buy.open){
-    el.textContent=text
-    el.style.color=data.state==='odbijena'?'#932816':data.state==='prihvacena'?'#205632':''
+   return buy.open&&el?.dataset.order===String(id)?el:null
+  }
+  function remember(){
+   try{localStorage.setItem(waiting+token,JSON.stringify({id,at:deadline-180000,phone}))}catch{}
+  }
+  function tick(){
+   if(stopped||!waitingNow||document.hidden)return
+   const left=Math.max(0,Math.ceil((deadline-Date.now())/1000))
+   if(current()){
+    const box=$('#prontoPending')
+    if(!box)return
+    box.hidden=false
+    $('#waitClock').textContent=Math.floor(left/60)+':'+String(left%60).padStart(2,'0')
+    $('#waitBar').style.width=(left/1.8)+'%'
+    $('#waitBefore').hidden=!left
+    const after=$('#waitAfter')
+    after.hidden=!!left
+    if(!left){
+     if(!after.textContent)after.textContent=timeoutText
+     if(!after.querySelector('a')){
+      const link=callLink(phone)
+      if(link)after.append(link)
+     }
+    }
+   }else if(!left&&!reminded&&phone){
+    reminded=true
+    show({state:'timeout'},timeoutText)
+   }
+  }
+  function show(data,text){
+   const el=current()
+   if(el){
+    if(el.textContent!==text)el.textContent=text
+    el.style.color=data.state==='odbijena'?'#932816':['prihvacena','realizovana'].includes(data.state)?'#205632':''
+    if(!waitingNow){
+     $('#prontoPending').hidden=true
+     $('#okOrder').hidden=false
+    }
     notice.remove()
     return true
    }
@@ -43,14 +88,20 @@
    const ack=document.createElement('button')
    ack.textContent='U redu'
    ack.style.cssText='display:block;background:#254a38;color:white;border:0;border-radius:999px;margin-top:12px;padding:10px 18px;font:inherit;cursor:pointer'
-   ack.onclick=()=>{notice.remove();if(data.state!=='prihvacena')finish()}
-   notice.replaceChildren('Porudžbina #'+id+' · '+text,ack)
+   ack.onclick=()=>{notice.remove();if(data.state!=='timeout'&&data.state!=='prihvacena')finish()}
+   notice.replaceChildren('Porudžbina #'+id+' · '+text)
+   if(data.state==='timeout'){
+    const link=callLink(phone)
+    if(link)notice.append(link)
+   }
+   notice.append(ack)
    ;(buy.open?buy:document.body).append(notice)
    return false
   }
   function moveNotice(){if(notice.isConnected&&notice.parentNode===buy)document.body.append(notice)}
   buy.addEventListener('close',moveNotice)
   function finish(){
+   stopped=true;clearInterval(ticker)
    buy.removeEventListener('close',moveNotice)
    clearTimeout(timer)
    watches.delete(token)
@@ -58,14 +109,23 @@
    try{localStorage.removeItem(waiting+token)}catch{}
   }
   let working=false
-  function resume(){if(!document.hidden&&!working){clearTimeout(timer);poll()}}
+  function resume(){if(!document.hidden&&!working&&!stopped){clearTimeout(timer);poll()}}
   async function poll(){
    working=true
    let delay=5000
    try{
     const data=await request('status',{token})
+    if(stopped)return
     if(data.id!==id)return finish()
-    const text=data.state==='nova'?(data.sent===1?'Telegram je primio porudžbinu. Čeka se potvrda restorana.':data.sent===-1?'Slanje restoranu nije uspelo. Porudžbina je sačuvana.':'Šaljemo porudžbinu restoranu…'):'Status porudžbine · '+data.label
+    received=true
+    waitingNow=data.state==='nova'&&data.sent!==-1
+    if(waitingNow){
+     if(Number.isFinite(data.waitMs))deadline=Math.min(deadline,Date.now()+data.waitMs)
+     if(data.phone)phone=data.phone
+     remember()
+     tick()
+    }else clearInterval(ticker)
+    const text=data.state==='nova'?(data.sent===1?'Porudžbina je poslata. Čekamo odgovor restorana.':data.sent===-1?'Slanje restoranu nije uspelo. Porudžbina je sačuvana.':'Šaljemo porudžbinu restoranu…'):'Status porudžbine · '+data.label
     const visible=show(data,text)
     if(['odbijena','otkazana','realizovana'].includes(data.state)||data.sent===-1){
      if(visible&&!document.hidden)finish()
@@ -74,28 +134,51 @@
     }
     if(data.state==='prihvacena')delay=20000
    }catch(e){
+    if(stopped)return
     if(e.status===404)return finish()
     show({state:'nova'},'Porudžbina je sačuvana. Čeka se osvežavanje statusa.')
     delay=15000
    }finally{working=false}
    if(!document.hidden)timer=setTimeout(poll,delay)
   }
+  ticker=setInterval(()=>{if(received||current())tick()},1000)
+  if(current()&&deadline>Date.now())tick()
   watches.set(token,()=>{notice.remove();finish()})
   document.addEventListener('visibilitychange',resume)
   poll()
  }
- function receipt(id,token){
+ function receipt(id,token,initial={}){
+  let saved={}
+  try{saved=JSON.parse(localStorage.getItem(waiting+token))||{}}catch{}
+  const at=saved.at??(Date.now()-(180000-(initial.waitMs??180000)))
+  const phone=initial.phone||saved.phone
   watches.get(token)?.()
-  openPanel('Porudžbina #'+id,'<p id="orderProgress" role="status">Probna porudžbina je zabeležena. Proveravam slanje restoranu…</p><p class="fine">Test bez pripreme hrane i naplate.</p><button id="okOrder" class="pill">U redu</button>')
+  openPanel('Porudžbina #'+id,`
+   <p id="orderProgress" role="status">Porudžbina je zabeležena. Proveravamo status…</p>
+   <section id="prontoPending" style="background:#f8e7c6;border-radius:22px;padding:18px;margin:16px 0" hidden>
+    <div id="waitBefore">
+     <strong style="font-size:18px;line-height:1.35;color:#732112">Ne zatvaraj ovaj ekran dok restoran ne potvrdi porudžbinu.</strong>
+     <p>Ovde ćeš videti odgovor restorana i vreme pripreme.</p>
+     <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:700;color:#204737">
+      <span>Do podsetnika za poziv</span>
+      <span id="waitClock" role="timer" aria-live="off" style="font-size:28px;font-variant-numeric:tabular-nums">3:00</span>
+     </div>
+     <div style="background:#e0ca9f;border-radius:12px;overflow:hidden;height:6px;margin:6px 0 14px"><div id="waitBar" style="height:100%;background:#205642;border-radius:12px"></div></div>
+     <p>Ako za <b>3 minuta</b> ne dobiješ odgovor, pozovi restoran i navedi broj porudžbine <b>#${id}</b>.</p>
+    </div>
+    <div id="waitAfter" role="alert" style="font-weight:700;line-height:1.5;color:#732112" hidden></div>
+   </section>
+   <p class="fine">Test bez pripreme hrane i naplate.</p>
+   <button id="okOrder" class="pill" hidden>U redu</button>`)
   $('#okOrder').onclick=()=>buy.close()
   $('#orderProgress').dataset.order=String(id)
-  try{localStorage.setItem(waiting+token,JSON.stringify({id,at:Date.now()}))}catch{}
-  watch(id,token)
+  try{localStorage.setItem(waiting+token,JSON.stringify({id,at,phone}))}catch{}
+  watch(id,token,at,phone)
  }
  try{
   for(const k of Object.keys(localStorage).filter(k=>k.startsWith(waiting))){
-   const {id,at}=JSON.parse(localStorage.getItem(k))
-   if(Number.isSafeInteger(id)&&Date.now()-at<86400000)watch(id,k.slice(waiting.length))
+   const {id,at,phone}=JSON.parse(localStorage.getItem(k))
+   if(Number.isSafeInteger(id)&&Date.now()-at<86400000)watch(id,k.slice(waiting.length),at,phone)
    else localStorage.removeItem(k)
   }
  }catch{}
@@ -111,6 +194,7 @@
    panel.append(b)
   }catch{}
  }
+ $('.order').onclick=$('#float').onclick=basket
 function directReview(){
  const delivery=draft.method==='Dostava'
  const lines=cart.map(x=>'<article class="reviewItem"><div><h3>'+esc(x.n)+'</h3><small>'+(rowOf(x).length===4?sizes[x.s]+' · ':'')+money(unit(x))+' / kom.</small></div><strong></strong>'+(detailsOf(x)?'<small class="itemNote">'+esc(detailsOf(x))+'</small>':'')+stepper(x.q)+'</article>').join('')
@@ -132,11 +216,12 @@ function directReview(){
    const storageKey='pronto-order-'+fingerprint
    const token=sessionStorage.getItem(storageKey)||crypto.randomUUID()
    sessionStorage.setItem(storageKey,token)
-   const {id}=await request('order',{...JSON.parse(body),token})
+   const initial=await request('order',{...JSON.parse(body),token})
+   const {id}=initial
    if(!Number.isSafeInteger(id))throw Error()
    try{localStorage.setItem('pronto-receipt-v1',JSON.stringify({id,token}))}catch{}
    sessionStorage.removeItem(storageKey)
-   saveItems();cart=[];sync();receipt(id,token)
+   saveItems();cart=[];sync();receipt(id,token,initial)
   }catch(e){
    info.textContent=({401:'Ponovo otvori privatni test.',403:'Otvori važeći link za test.',409:'Proveri vezu restorana sa Telegramom.',422:'Cene su promenjene. Osveži stranicu.',429:'Sačekaj minut pa pokušaj ponovo.'})[e.status]||'Prijem nije potvrđen. Pokušaj ponovo bez izmene korpe.'
   }

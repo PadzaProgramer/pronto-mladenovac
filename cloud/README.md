@@ -21,3 +21,7 @@ Nakon schema.sql primeni 002-prep.sql, 003-commission.sql i 004-pronto-rate.sql 
 ## Probni obračun
 
 Pri izboru vremena D1 okidač u istoj transakciji beleži ukupni iznos sa dostavom u commission_entries. Primarni ključ je ID porudžbine. Istorijski testovi bez izabranog vremena ostaju van obračuna. Pronto ima fiksnu stopu od 10%. Ivan je odgovoran za sajt i reklamiranje restorana. Svaka stavka čuva stopu, a pogled pronto_commission iz osnovice u celim dinarima računa proviziju u parama. Privatni pregled prikazuje zbir i proviziju po porudžbini. Konačni status potvrđuje odluku restorana, bez provere isporuke ili uplate.
+
+## Čekanje potvrde
+
+Od prijema porudžbine na serveru kupac vidi odbrojavanje od tri minuta. Dok je status nova, privatni API vraća preostalo vreme i broj restorana iz PHONE. Ako odgovor izostane, kupac može da pokrene poziv. Zatvaranje korpe ne otkazuje porudžbinu. Obaveštenje je na stranici i prati se i nakon ponovnog otvaranja na istom uređaju. Po odgovoru restorana dugme za poziv se uklanja.
