@@ -21,23 +21,84 @@
   if(!res.ok)throw Object.assign(Error(),{status:res.status})
   return res.json()
  }
- function receipt(id,token){
-  openPanel('Porudžbina #'+id,'<p id="orderProgress" role="status">Probna porudžbina je zabeležena. Proveravam slanje restoranu…</p><p class="fine">Test bez pripreme hrane i naplate.</p><button id="okOrder" class="pill">U redu</button>')
-  $('#okOrder').onclick=()=>buy.close()
-  const el=$('#orderProgress')
-  let tries=0
+ const waiting='pronto-waiting-v2'
+ const watches=new Map()
+ function watch(id,token){
+  if(watches.has(token))return
+  let timer
+  const notice=document.createElement('aside')
+  notice.setAttribute('role','status')
+  notice.style.cssText='position:fixed;z-index:12000;left:50%;transform:translateX(-50%);top:12px;width:min(92vw,480px);padding:18px;box-sizing:border-box;border-radius:20px;background:#fff7e5;color:#282019;box-shadow:0 8px 32px #0003;font:16px/1.45 system-ui'
+  function show(data,text){
+   const el=$('#orderProgress')
+   if(el&&el.dataset.order===String(id)&&buy.open){
+    el.textContent=text
+    el.style.color=data.state==='odbijena'?'#932816':data.state==='prihvacena'?'#205632':''
+    notice.remove()
+    return true
+   }
+   if(data.state==='nova'||document.hidden)return false
+   if(notice.dataset.state===data.state)return !notice.isConnected
+   notice.dataset.state=data.state
+   const ack=document.createElement('button')
+   ack.textContent='U redu'
+   ack.style.cssText='display:block;background:#254a38;color:white;border:0;border-radius:999px;margin-top:12px;padding:10px 18px;font:inherit;cursor:pointer'
+   ack.onclick=()=>{notice.remove();if(data.state!=='prihvacena')finish()}
+   notice.replaceChildren('Porudžbina #'+id+' · '+text,ack)
+   ;(buy.open?buy:document.body).append(notice)
+   return false
+  }
+  function moveNotice(){if(notice.isConnected&&notice.parentNode===buy)document.body.append(notice)}
+  buy.addEventListener('close',moveNotice)
+  function finish(){
+   buy.removeEventListener('close',moveNotice)
+   clearTimeout(timer)
+   watches.delete(token)
+   document.removeEventListener('visibilitychange',resume)
+   try{localStorage.removeItem(waiting+token)}catch{}
+  }
+  let working=false
+  function resume(){if(!document.hidden&&!working){clearTimeout(timer);poll()}}
   async function poll(){
-   if(!buy.open||!el.isConnected)return
+   working=true
+   let delay=5000
    try{
     const data=await request('status',{token})
-    el.textContent=data.state==='nova'?(data.sent===1?'Telegram je primio porudžbinu. Čeka se potvrda restorana.':data.sent===-1?'Slanje restoranu nije uspelo. Porudžbina je sačuvana.':'Šaljemo porudžbinu restoranu…'):'Status porudžbine · '+data.label
-    if(['odbijena','otkazana','realizovana'].includes(data.state)||data.sent===-1)return
-   }catch{el.textContent='Porudžbina je sačuvana. Čeka se osvežavanje statusa.'}
-   if(++tries<120)setTimeout(poll,5000)
-   else el.append(' Za novi pregled otvori poslednju porudžbinu u korpi.')
+    if(data.id!==id)return finish()
+    const text=data.state==='nova'?(data.sent===1?'Telegram je primio porudžbinu. Čeka se potvrda restorana.':data.sent===-1?'Slanje restoranu nije uspelo. Porudžbina je sačuvana.':'Šaljemo porudžbinu restoranu…'):'Status porudžbine · '+data.label
+    const visible=show(data,text)
+    if(['odbijena','otkazana','realizovana'].includes(data.state)||data.sent===-1){
+     if(visible&&!document.hidden)finish()
+     else if(!document.hidden)document.removeEventListener('visibilitychange',resume)
+     return
+    }
+    if(data.state==='prihvacena')delay=20000
+   }catch(e){
+    if(e.status===404)return finish()
+    show({state:'nova'},'Porudžbina je sačuvana. Čeka se osvežavanje statusa.')
+    delay=15000
+   }finally{working=false}
+   if(!document.hidden)timer=setTimeout(poll,delay)
   }
+  watches.set(token,()=>{notice.remove();finish()})
+  document.addEventListener('visibilitychange',resume)
   poll()
  }
+ function receipt(id,token){
+  watches.get(token)?.()
+  openPanel('Porudžbina #'+id,'<p id="orderProgress" role="status">Probna porudžbina je zabeležena. Proveravam slanje restoranu…</p><p class="fine">Test bez pripreme hrane i naplate.</p><button id="okOrder" class="pill">U redu</button>')
+  $('#okOrder').onclick=()=>buy.close()
+  $('#orderProgress').dataset.order=String(id)
+  try{localStorage.setItem(waiting+token,JSON.stringify({id,at:Date.now()}))}catch{}
+  watch(id,token)
+ }
+ try{
+  for(const k of Object.keys(localStorage).filter(k=>k.startsWith(waiting))){
+   const {id,at}=JSON.parse(localStorage.getItem(k))
+   if(Number.isSafeInteger(id)&&Date.now()-at<86400000)watch(id,k.slice(waiting.length))
+   else localStorage.removeItem(k)
+  }
+ }catch{}
  const originalBasket=basket
  basket=function(){
   originalBasket()
