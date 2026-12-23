@@ -6,6 +6,7 @@ const worker=(await import('/tmp/pronto-worker.mjs')).default
 const db=new DatabaseSync(':memory:')
 db.exec(readFileSync('cloud/schema.sql','utf8'))
 db.exec(readFileSync('cloud/002-prep.sql','utf8'))
+db.exec(readFileSync('cloud/003-commission.sql','utf8'))
 const env={DB:{prepare(q){return {bind(...p){let s=db.prepare(q);return {first:()=>s.get(...p),run:()=>({meta:s.run(...p)}),all:()=>({results:s.all(...p)})}}}}},KEY:'x'.repeat(32),ACCESS:'demo',PHONE:'381660000000',HOOK:'secret'}
 const tasks=[],calls=[]
 global.fetch=async(url,opt)=>{
@@ -52,19 +53,24 @@ await cb(2,'prihvacena')
 await cb(2,'prep35')
 await cb(1,'prep30')
 assert.equal((await req('/info')).orders[0].state,'nova')
+assert.equal((await req('/info')).commission.base,0)
 await cb(2,'prep45')
+assert.equal(acceptedState(),'realizovana')
+function acceptedState(){return db.prepare('SELECT state FROM orders WHERE id=1').get().state}
+assert.deepEqual(lastButtons(),[])
+assert.deepEqual((await req('/info')).commission,{n:1,base:1100})
 await cb(2,'prep30')
 const accepted=await req('/api/status',{token:order.token})
 assert.equal(accepted.minutes,45)
 assert.match(accepted.label,/45 min · Spremno oko [0-9]{2}:[0-9]{2}/)
-assert.equal(accepted.readyAt,db.prepare("SELECT at FROM events WHERE oid=1 AND state='prihvacena'").get().at+2700000)
+assert.equal(accepted.readyAt,db.prepare("SELECT at FROM events WHERE oid=1 AND state='realizovana'").get().at+2700000)
 await cb(2,'realizovana')
 await cb(2,'otkazana')
 const result=(await req('/info')).orders
 assert.equal(result.length,1)
 assert.equal(result[0].state,'realizovana')
 assert.equal(result[0].pending,0)
-assert.equal(db.prepare('SELECT count(*) n FROM events WHERE sent=1').get().n,4)
+assert.equal(db.prepare('SELECT count(*) n FROM events WHERE sent=1').get().n,3)
 assert.ok(!JSON.stringify(calls).includes(order.draft.phone))
 console.log('OK',result)
 env.CUSTOMER='client'
@@ -100,6 +106,7 @@ await cb(2,'odbijena',status.id)
 const rejected=await customer('/api/status',{token:sample.token})
 assert.match(rejected.message,/Izvinjavamo se/)
 assert.equal(rejected.minutes,null)
+assert.deepEqual((await req('/info')).commission,{n:1,base:1100})
 for(const minutes of [30,45,60,90]){
  const token=crypto.randomUUID()
  const {id}=await customer('/api/order',{...sample,token})
@@ -107,6 +114,12 @@ for(const minutes of [30,45,60,90]){
  await cb(2,'prep'+minutes,id)
  const state=await customer('/api/status',{token})
  assert.equal(state.minutes,minutes)
- assert.equal(state.state,'prihvacena')
+ assert.equal(state.state,'realizovana')
+ assert.match(state.label,/Prihvaćena/)
 }
 console.log('OK · 30/45/60/90, styles, back, rejection, duplicate, invalid and unauthorized actions')
+
+assert.deepEqual((await req('/info')).commission,{n:5,base:1100+7990*4})
+assert.equal(db.prepare("SELECT count(*) n FROM events WHERE state='prihvacena'").get().n,0)
+assert.equal(db.prepare("SELECT count(*) n FROM commission_entries WHERE order_id=1").get().n,1)
+console.log('Commission, duplicate clicks, rejection and terminal state OK')

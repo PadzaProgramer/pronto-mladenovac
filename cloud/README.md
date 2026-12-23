@@ -4,7 +4,7 @@ Cloudflare Worker sa D1 bazom, nezavisan od računara, Windows testa i javnog Gi
 
 Prijava na / zahteva kod iz privatnog kanala. Vlasnik povezuje novog bota sa /newbot iz zvaničnog BotFathera i otvara jednokratni link. Restoran u privatnom razgovoru sa istim botom šalje /start restoran i potvrđuje svoj kontakt. Za test je dovoljan upareni restoran. Obaveštenja vlasniku čekaju njegovu prijavu. Na /prodavnica koristi test podatke. U novoj test korpi kontakt, adresa i slobodne napomene ostaju na uređaju. Probne porudžbine ne pripremati. Izbor realizacije potvrđuje samo status, bez dokaza o naplati.
 
-Na nalogu restorana odaberi Prihvati pa Potvrdi realizaciju ili Otkaži. Nova porudžbina se može odbiti. Vlasnik prima promene statusa. Na / se vide poslednjih deset porudžbina. Ako Telegram ne prihvati zahtev, zakazani zadatak svakih pet minuta obrađuje zaostala obaveštenja. Moguće je ponavljanje poruke pri prekidu veze, ali tranzicija stanja se beleži jednom.
+Na nalogu restorana odaberi Prihvati pa vreme pripreme. Izbor termina je konačan. Nova porudžbina se može odbiti. Vlasnik prima promene statusa. Na / se vide poslednjih deset porudžbina. Ako Telegram ne prihvati zahtev, zakazani zadatak svakih pet minuta obrađuje zaostala obaveštenja. Moguće je ponavljanje poruke pri prekidu veze, ali tranzicija stanja se beleži jednom.
 
 ## Održavanje
 
@@ -16,4 +16,8 @@ Za probu iz sačuvane korpe na GitHub Pages koristi privatni link sa parametrom 
 
 ## Vreme pripreme i poruka kupcu
 
-Nakon schema.sql primeni 002-prep.sql jednom po bazi. Postojeće porudžbine nemaju naknadno upisano vreme pripreme. Prihvati prvo otvara izbor vremena. Tek izbor 30, 45, 60 ili 90 minuta čuva prihvatanje i procenu, računatu od događaja prihvatanja u zoni Europe/Belgrade. Procena se odnosi na završetak pripreme. Odbij prikazuje kupcu izvinjenje na sajtu. Pregledač obnavlja praćenje na istom uređaju do 24 sata. Slanje kupcu van sajta nije aktivno.
+Nakon schema.sql primeni 002-prep.sql i zatim 003-commission.sql jednom po bazi. Postojeće porudžbine nemaju naknadno upisano vreme pripreme. Prihvati prvo otvara izbor vremena. Tek izbor 30, 45, 60 ili 90 minuta zaključuje porudžbinu kao realizovanu i čuva procenu, računatu od trenutka izbora u zoni Europe/Belgrade. Procena se odnosi na završetak pripreme. Odbij prikazuje kupcu izvinjenje na sajtu. Pregledač obnavlja praćenje na istom uređaju do 24 sata. Slanje kupcu van sajta nije aktivno.
+
+## Probni obračun
+
+Pri izboru vremena D1 okidač u istoj transakciji beleži ukupni iznos sa dostavom u commission_entries. Primarni ključ je ID porudžbine. Istorijski testovi bez izabranog vremena ostaju van obračuna. Privatni pregled prikazuje zbir svih uključenih porudžbina i simulaciju na osnovu unetog procenta. Procenat se ne čuva. Konačni status potvrđuje odluku restorana, bez provere isporuke ili uplate.

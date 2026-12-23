@@ -11,6 +11,10 @@
 <section><h3>1. Tvoj nalog</h3><p id="owner"></p><a id="start" class="go" target="_blank" rel="noreferrer">Otvori Telegram i izaberi Start</a></section>
 <section><h3>2. Restoran · broj završava na 9218</h3><p id="restaurant"></p><p id="instruction">Na nalogu restorana otvori <strong id="bot"></strong>, pošalji <code>/start restoran</code> i potvrdi svoj broj.</p></section>
 <a class="go" id="shop" href="/prodavnica" hidden>Otvori probnu porudžbinu →</a>
+<section><h3>Probni obračun provizije</h3>
+<p id="base"></p><small>UKUPNO SA DOSTAVOM</small>
+<label style="display:block;margin-top:12px">Procenat za simulaciju (%)<input id="rate" type="number" inputmode="decimal" min="0" max="100" step="0.01" placeholder="Unesi procenat"></label>
+<strong id="amount" aria-live="polite"></strong><p>Izbor vremena pripreme zaključuje porudžbinu. Stopa služi samo za pregled.</p></section>
 <section><h3>Poslednje porudžbine</h3><div id="orders"></div></section></div>
 <p id="error" role="alert"></p>
 <style>[hidden]{display:none!important}</style>
@@ -37,7 +41,15 @@ async function refresh(path='/info',body){
  $('instruction').hidden=data.restaurant
  $('bot').textContent='@'+data.bot
  $('shop').hidden=!data.restaurant
- $('orders').replaceChildren(...data.orders.map(o=>{const p=document.createElement('p');p.textContent='#'+o.id+' · '+o.state+' · '+o.total+' RSD'+(o.prep_minutes?' · '+o.prep_minutes+' min':'')+(o.failed?' · greška slanja':o.pending?' · slanje…':'');return p}))
+ const fmt=x=>x.toLocaleString('sr-Latn-RS',{maximumFractionDigits:2})+' RSD'
+ const {n,base}=data.commission
+ $('base').textContent='Broj porudžbina · '+n+' / Osnovica · '+fmt(base)
+ $('rate').oninput=()=>{
+  const rate=$('rate')
+  $('amount').textContent=rate.value&&rate.validity.valid?'Provizija · '+fmt(Math.round(base*Math.round(rate.valueAsNumber*100)/100)/100):''
+ }
+ $('rate').oninput()
+ $('orders').replaceChildren(...data.orders.map(o=>{const p=document.createElement('p');p.textContent='#'+o.id+' · '+o.state+' · '+o.total+' RSD'+(o.prep_minutes?' · '+o.prep_minutes+' min':'')+(o.basis?' · U obračunu':'')+(o.failed?' · greška slanja':o.pending?' · slanje…':'');return p}))
  }catch(e){$('error').textContent=e.message}
  finally{busy=false}
 }
