@@ -1,0 +1,77 @@
+<!doctype html><html lang="sr-Latn"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pronto · Prijem</title>
+<style>
+body{background:#f9f5e9;color:#252d21;font:16px/1.5 system-ui;margin:auto;padding:20px;max-width:850px}
+header,section{display:flex;align-items:center;flex-wrap:wrap;gap:10px}header{justify-content:space-between}
+h1,h2{font-family:Georgia;margin:0}h1{font-size:36px;color:#872612}
+article{padding:20px;margin:16px 0;background:white;border-radius:22px;overflow-wrap:anywhere;border-left:6px solid #bfaf92}
+article.nova{border-color:#c53319}article.prihvacena{border-color:#c59420}article.realizovana{border-color:#316442}
+button,input{border-radius:40px;padding:12px 18px;font:inherit;max-width:100%;box-sizing:border-box;border:1px solid #aaa}
+button{cursor:pointer;background:#234734;color:white;border:none}button.warn{background:#992c17}
+small{display:block;color:#60584a}details{margin-top:14px}p{white-space:pre-line}summary{cursor:pointer}
+</style>
+<header><h1>Pronto · Prijem</h1><button hidden id="logout">Odjavi se</button></header>
+<form><input type="password" placeholder="Ključ osoblja" aria-label="Ključ osoblja" required><button>Prijavi se</button></form>
+<p role="status"></p><main></main>
+<script>
+const el=s=>document.querySelector(s),form=el('form'),main=el('main'),msg=el('[role=status]')
+let key='',busy=false,last=''
+const labels={nova:'Nova',prihvacena:'Prihvaćena',realizovana:'Realizovana',odbijena:'Odbijena',otkazana:'Otkazana'}
+const states={off:'isključeno',pending:'na čekanju',accepted:'servis prihvatio',uncertain:'nepoznato',failed:'greška',sending:'slanje'}
+function add(p,tag,value){const node=document.createElement(tag);node.textContent=value;p.append(node);return node}
+async function api(path,data){
+ const r=await fetch('/api/'+path,{headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},...(data?{method:'POST',body:JSON.stringify(data)}:{})})
+ if(!r.ok)throw Error(r.status===401?'Proveri ključ osoblja.':'Proveri vezu i osveži status.')
+ return r.json()
+}
+function card(o){
+ const a=add(main,'article',''),c=o.contact
+ a.className=o.state
+ add(a,'small',new Date(o.created).toLocaleString('sr-Latn-RS')+' · '+o.method)
+ add(a,'h2','#'+o.id+' · '+labels[o.state]+' · '+o.total+' RSD')
+ if(o.paid)add(a,'b','Naplaćeno '+o.paid+' RSD')
+ if(o.next.length){
+  add(a,'p',[c.customer,c.phone,[c.street,c.building,c.town].filter(Boolean).join(' '),c.floor&&'Sprat '+c.floor,c.flat&&'Stan '+c.flat,c.call&&'Pozvati ispred objekta',c.courier,c.extra].filter(Boolean).join('\n'))
+  if(c.pin){const link=add(a,'a','Otvori mapu');link.href=c.pin;link.target='_blank';link.rel='noreferrer'}
+  for(const x of o.items)add(a,'p',[x.q+' × '+x.name+' · '+x.price+' RSD',...x.opts,x.note].filter(Boolean).join('\n'))
+  add(a,'small','Dostava '+o.shipping+' RSD')
+ }
+ const buttons=add(a,'section','')
+ for(const state of o.next){
+  const b=add(buttons,'button',({prihvacena:'Prihvati',odbijena:'Odbij',realizovana:'Potvrdi naplatu',otkazana:'Otkaži'})[state])
+  if(['odbijena','otkazana'].includes(state))b.className='warn'
+  b.onclick=async()=>{
+   if(busy)return
+   let paid
+   if(state==='realizovana'){
+    const value=prompt('Stvarno naplaćeno u RSD za #'+o.id,o.total)
+    if(value===null)return
+    if(!/^\d+$/.test(value)||+value<=0||+value>1000000)return alert('Unesi pozitivan ceo iznos do 1.000.000 RSD.')
+    paid=+value
+   }
+   if(!confirm('#'+o.id+' · '+labels[state]+(paid?' · '+paid+' RSD':'')+'?'))return
+   busy=true
+   try{await api('status',{id:o.id,state,paid})}catch(e){alert(e.message)}
+   finally{busy=false;refresh()}
+  }
+ }
+ const d=add(a,'details','')
+ add(d,'summary','Istorija i slanje obaveštenja')
+ for(const h of o.history)add(d,'small',new Date(h.at).toLocaleString('sr-Latn-RS')+' · '+labels[h.state]+' · '+h.channel+' · '+states[h.status])
+}
+async function refresh(){
+ if(!key||busy)return
+ busy=true
+ try{
+  const data=await api('list')
+  if(!key)return
+  form.hidden=true;el('#logout').hidden=false
+  msg.textContent='Nove porudžbine · '+data.filter(o=>o.state==='nova').length+'   /   Osveženo '+new Date().toLocaleTimeString()
+  if(last!==JSON.stringify(data)){last=JSON.stringify(data);main.replaceChildren();data.forEach(card)}
+ }catch(e){msg.textContent=e.message}
+ finally{busy=false}
+}
+form.onsubmit=e=>{e.preventDefault();key=el('input').value;form.reset();refresh()}
+el('#logout').onclick=()=>location.reload()
+setInterval(refresh,5000)
+</script></html>
