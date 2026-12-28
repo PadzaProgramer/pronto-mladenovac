@@ -17,13 +17,7 @@
 @media screen{
  html{--bar-height:105px;scroll-padding-top:calc(var(--bar-height) + 8px)}
  .mast{z-index:2;padding-top:var(--bar-height)}
- .mast>header{position:fixed;inset:0 0 auto;z-index:120}
- .mast>header::before{
-  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
-  background:linear-gradient(#180e08df,#24150bce),var(--room) center 35%/cover no-repeat,#2c1a11;
-  box-shadow:0 4px 18px #1e0e082e;opacity:0;transition:opacity .2s
- }
- .mast>header.pinned::before,.mast>header:has(nav.open)::before{opacity:1}
+ .mast>header{position:fixed;inset:0 0 auto;z-index:120;background:#291910;box-shadow:0 3px 14px #160b0626}
  @media(max-width:960px){
   html{--bar-height:87px}
   .mast .bar nav.open{position:absolute;left:0;right:0;top:100%;padding:6px 0 14px;
@@ -32,7 +26,6 @@
    overflow-y:auto;overscroll-behavior:contain}
  }
  @media(max-width:760px){html{--bar-height:81px}}
- @media(prefers-reduced-motion:reduce){.mast>header::before{transition:none}}
 }
 </style>
 </head>
@@ -105,14 +98,10 @@
 <script>
 ;(()=>{
  const header=document.querySelector('.mast>header')
- const pin=()=>header.classList.toggle('pinned',scrollY>3)
  const measure=()=>document.documentElement.style.setProperty('--bar-height',header.offsetHeight+'px')
  measure()
- pin()
  if(window.ResizeObserver)new ResizeObserver(measure).observe(header)
  else window.addEventListener('resize',measure)
- window.addEventListener('scroll',pin,{passive:true})
- window.addEventListener('pageshow',pin)
 })()
 </script></body></html>
 
