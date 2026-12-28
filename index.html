@@ -14,6 +14,26 @@
 }
 @media(prefers-reduced-motion:reduce){.winter .light,.winter .flake{animation:none}}
 @media print{.winter{display:none}}
+@media screen{
+ html{--bar-height:105px;scroll-padding-top:calc(var(--bar-height) + 8px)}
+ .mast{z-index:2;padding-top:var(--bar-height)}
+ .mast>header{position:fixed;inset:0 0 auto;z-index:120}
+ .mast>header::before{
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:linear-gradient(#180e08df,#24150bce),var(--room) center 35%/cover no-repeat,#2c1a11;
+  box-shadow:0 4px 18px #1e0e082e;opacity:0;transition:opacity .2s
+ }
+ .mast>header.pinned::before,.mast>header:has(nav.open)::before{opacity:1}
+ @media(max-width:960px){
+  html{--bar-height:87px}
+  .mast .bar nav.open{position:absolute;left:0;right:0;top:100%;padding:6px 0 14px;
+   background:#291910;box-shadow:0 12px 20px #140a0633;
+   max-height:calc(100vh - var(--bar-height));max-height:calc(100dvh - var(--bar-height));
+   overflow-y:auto;overscroll-behavior:contain}
+ }
+ @media(max-width:760px){html{--bar-height:81px}}
+ @media(prefers-reduced-motion:reduce){.mast>header::before{transition:none}}
+}
 </style>
 </head>
 <body><svg style="display:none" xmlns="http://www.w3.org/2000/svg"><symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h18m-8-8 8 8-8 8"/></symbol><symbol id="phone" viewBox="0 0 24 24"><path d="M4 3h4l2 5-2.5 2.5q2 4 6 6L16 14l5 2v4q0 2-4 1C10 20 4 14 3 7Q2 3 4 3Z"/></symbol><symbol id="bag" viewBox="0 0 24 24"><path d="M4 7h16l1 14H3zM9 10V6a3 3 0 0 1 6 0v4"/></symbol></svg>
@@ -82,5 +102,17 @@
  new ResizeObserver(draw).observe(bar)
 })()
 </script>
-</body></html>
+<script>
+;(()=>{
+ const header=document.querySelector('.mast>header')
+ const pin=()=>header.classList.toggle('pinned',scrollY>3)
+ const measure=()=>document.documentElement.style.setProperty('--bar-height',header.offsetHeight+'px')
+ measure()
+ pin()
+ if(window.ResizeObserver)new ResizeObserver(measure).observe(header)
+ else window.addEventListener('resize',measure)
+ window.addEventListener('scroll',pin,{passive:true})
+ window.addEventListener('pageshow',pin)
+})()
+</script></body></html>
 
