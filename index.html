@@ -17,11 +17,21 @@
 @media screen{
  html{--bar-height:105px;scroll-padding-top:calc(var(--bar-height) + 8px)}
  .mast{z-index:2;padding-top:var(--bar-height)}
- .mast>header{position:fixed;inset:0 0 auto;z-index:120;background:#291910;box-shadow:0 3px 14px #160b0626}
+ .mast>header{position:fixed;inset:0 0 auto;z-index:120;background:transparent;
+  --glass:blur(3px)}
+ .mast .glass{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:-1}
+ .mast .glass::before{content:"";position:absolute;inset:-36px;-webkit-backdrop-filter:var(--glass);backdrop-filter:var(--glass)}
+ .mast>header.scrolled,.mast>header:has(nav.open){
+  --glass:blur(13px) brightness(.46) saturate(1.12);
+  box-shadow:0 3px 14px #160b0626,inset 0 12px 14px -9px #0c090699,inset 0 -12px 14px -9px #0c090699}
+ .mast header .brand{filter:drop-shadow(0 1px 3px #130a0666)}
+ @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .mast>header.scrolled,.mast>header:has(nav.open){background:rgb(15 12 9 / 65%)}
+ }
  @media(max-width:960px){
   html{--bar-height:87px}
   .mast .bar nav.open{position:absolute;left:0;right:0;top:100%;padding:6px 0 14px;
-   background:#291910;box-shadow:0 12px 20px #140a0633;
+   background:rgb(22 18 14 / 90%);box-shadow:0 12px 20px #140a0633;
    max-height:calc(100vh - var(--bar-height));max-height:calc(100dvh - var(--bar-height));
    overflow-y:auto;overscroll-behavior:contain}
  }
@@ -30,7 +40,7 @@
 </style>
 </head>
 <body><svg style="display:none" xmlns="http://www.w3.org/2000/svg"><symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h18m-8-8 8 8-8 8"/></symbol><symbol id="phone" viewBox="0 0 24 24"><path d="M4 3h4l2 5-2.5 2.5q2 4 6 6L16 14l5 2v4q0 2-4 1C10 20 4 14 3 7Q2 3 4 3Z"/></symbol><symbol id="bag" viewBox="0 0 24 24"><path d="M4 7h16l1 14H3zM9 10V6a3 3 0 0 1 6 0v4"/></symbol></svg>
-<div class="mast"><header><div class="wrap bar"><a href="#" class="brand pronto"><span class="emblem" role="img" aria-label="Pizzeria Pronto Restoran"></span></a><nav><a href="#">Početna</a><a href="#meni">Jelovnik</a><a href="#galerija">Galerija</a><button class="reserve" aria-haspopup="dialog">Proslave</button><a href="#kontakt">Kontakt</a></nav><div class="quick"><div class="phones"><a href="tel:+381118230624">011 8230 624</a><a href="tel:+38169697930">069 697 930</a></div><button class="pill order"><svg><use href="#bag"/></svg>Korpa <span class="count">0</span></button></div><button class="mobile" aria-label="Navigacija" aria-expanded="false">☰</button></div></header>
+<div class="mast"><header><div class="glass" aria-hidden="true"></div><div class="wrap bar"><a href="#" class="brand pronto"><span class="emblem" role="img" aria-label="Pizzeria Pronto Restoran"></span></a><nav><a href="#">Početna</a><a href="#meni">Jelovnik</a><a href="#galerija">Galerija</a><button class="reserve" aria-haspopup="dialog">Proslave</button><a href="#kontakt">Kontakt</a></nav><div class="quick"><div class="phones"><a href="tel:+381118230624">011 8230 624</a><a href="tel:+38169697930">069 697 930</a></div><button class="pill order"><svg><use href="#bag"/></svg>Korpa <span class="count">0</span></button></div><button class="mobile" aria-label="Navigacija" aria-expanded="false">☰</button></div></header>
 <section class="hero wrap" aria-label="Tri pice iz naše peći" aria-roledescription="karusel">
 <div class="intro"><div class="label"><i></i> Mladenovac <b>✦</b> Od 1995.</div><small id="hours"></small>
 <h1 class="brand pronto"><span class="emblem" role="img" aria-label="Pizzeria Pronto Restoran"></span></h1></div>
@@ -98,6 +108,10 @@
 <script>
 ;(()=>{
  const header=document.querySelector('.mast>header')
+ const syncGlass=()=>header.classList.toggle('scrolled',scrollY>4)
+ syncGlass()
+ window.addEventListener('scroll',syncGlass,{passive:true})
+ window.addEventListener('pageshow',syncGlass)
  const measure=()=>document.documentElement.style.setProperty('--bar-height',header.offsetHeight+'px')
  measure()
  if(window.ResizeObserver)new ResizeObserver(measure).observe(header)
