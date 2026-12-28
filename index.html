@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="sr-Latn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Picerija Pronto | Mladenovac</title><meta name="description" content="Pice iz Pronta u Mladenovcu. Pogledaj jelovnik, izaberi picu i pripremi porudžbinu za dostavu ili preuzimanje."><link rel="stylesheet" href="style.css?v=9"><script defer src="menu.js?v=14"></script><link rel="stylesheet" href="cart.css?v=8"><link rel="stylesheet" href="experience.css?v=14"><script defer src="experience.js?v=14"></script><script defer src="app.js?v=14"></script><script defer src="customer.js?v=19"></script><style>
+<html lang="sr-Latn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Picerija Pronto | Mladenovac</title><meta name="description" content="Pice iz Pronta u Mladenovcu. Pogledaj jelovnik, izaberi picu i pripremi porudžbinu za dostavu ili preuzimanje."><link rel="stylesheet" href="style.css?v=9"><script defer src="menu.js?v=14"></script><link rel="stylesheet" href="cart.css?v=8"><link rel="stylesheet" href="experience.css?v=14"><script defer src="experience.js?v=14"></script><script defer src="app.js?v=20"></script><script defer src="customer.js?v=19"></script><style>
 .mast .winter{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:1;mask-image:linear-gradient(black 72%,transparent 100%)}
 .mast:has(.winter) .bar{border-color:transparent}
 .winter .wire{position:absolute;width:100%;height:60px;stroke:none;overflow:visible}
@@ -37,13 +37,51 @@
  }
  @media(max-width:760px){html{--bar-height:81px}}
 }
+/* Podaci i izbor veličine za picu u prvom planu */
+.mast .hero{grid-template-rows:auto 1fr;align-content:center;align-items:center}
+.mast .hero .intro{grid-area:1/1;align-items:flex-start;gap:6px;margin:0;padding:0}
+.mast .hero .copy{grid-area:2/1;align-self:start;text-align:left;margin:24px 0 0;padding-right:8%}
+.mast .hero .showcase{grid-area:1/2/3/3;align-self:center}
+.mast .hero .pizzaName{font:400 clamp(46px,5.9vw,94px)/1.08 Anton,sans-serif;text-transform:uppercase;letter-spacing:-.012em;margin:0 0 14px;width:auto}
+.hero .pizzaDetails p{margin:0;min-height:0;max-width:31em;line-height:1.5;font-size:clamp(15px,1.32vw,21px);font-weight:750;text-wrap:pretty}
+.hero .pizzaDetails .taste{font-size:clamp(14px,1.06vw,17px);font-weight:600;color:#fff4df;margin:10px 0 13px}
+.hero .pizzaDetails .pizzaTags{margin:0}
+.hero .portion{display:flex;gap:9px;margin:19px 0 22px;max-width:460px}
+.portion button{flex:1;min-width:0;padding:9px 3px;border:1px solid #fff3dd88;color:var(--cream);background:#180b0570;font-size:13px;line-height:1.4}
+.portion strong{display:block;font-size:clamp(13px,1.12vw,18px);font-weight:800}
+.portion button[aria-pressed=true]{color:var(--ink);background:var(--cream)}
+.portion button:hover{border-color:var(--cream)}
+.mast .hero .actions{justify-content:flex-start;flex-wrap:wrap}
+@media(min-width:761px){
+ .mast .hero{grid-template-rows:auto auto;min-height:min(calc(100svh - 136px),990px);padding-block:clamp(58px,7svh,90px)}
+ .mast .hero .intro{align-self:end}
+ .mast .hero .copy{align-self:start}
+ .mast .hero:before{content:"";position:absolute;inset:0 50% 0 -8%;background:radial-gradient(ellipse at 43% 50%,#170b0599,transparent 75%);pointer-events:none;z-index:-1}
+}
+@media(min-width:761px) and (max-width:1000px){
+ .mast .hero .actions{font-size:12px;gap:10px}
+ .mast .hero .choose{padding:13px 12px;gap:6px}
+ .hero .portion{gap:5px}
+}
+@media(max-width:760px){
+ .mast .hero{padding-top:34px}
+ .mast .hero .intro{align-items:center;margin-bottom:18px;gap:3px}
+ .mast .hero .copy{text-align:center;padding:0;margin:15px 0 0}
+ .mast .hero .pizzaName{font-size:clamp(34px,5.3svh,50px);margin-bottom:6px}
+ .hero .pizzaDetails p,.hero .pizzaDetails .taste{margin-inline:auto;text-wrap:balance;font-size:14px}
+ .hero .pizzaDetails .taste{font-size:13px;margin-block:5px 7px}
+ .hero .pizzaDetails .pizzaTags{margin:auto}
+ .hero .portion{margin:12px auto 15px;gap:6px}
+ .portion button{padding:6px 2px;font-size:12px}
+ .mast .hero .actions{justify-content:center}
+}
 </style>
 </head>
 <body><svg style="display:none" xmlns="http://www.w3.org/2000/svg"><symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h18m-8-8 8 8-8 8"/></symbol><symbol id="phone" viewBox="0 0 24 24"><path d="M4 3h4l2 5-2.5 2.5q2 4 6 6L16 14l5 2v4q0 2-4 1C10 20 4 14 3 7Q2 3 4 3Z"/></symbol><symbol id="bag" viewBox="0 0 24 24"><path d="M4 7h16l1 14H3zM9 10V6a3 3 0 0 1 6 0v4"/></symbol></svg>
 <div class="mast"><header><div class="glass" aria-hidden="true"></div><div class="wrap bar"><a href="#" class="brand pronto"><span class="emblem" role="img" aria-label="Pizzeria Pronto Restoran"></span></a><nav><a href="#">Početna</a><a href="#meni">Jelovnik</a><a href="#galerija">Galerija</a><button class="reserve" aria-haspopup="dialog">Proslave</button><a href="#kontakt">Kontakt</a></nav><div class="quick"><div class="phones"><a href="tel:+381118230624">011 8230 624</a><a href="tel:+38169697930">069 697 930</a></div><button class="pill order"><svg><use href="#bag"/></svg>Korpa <span class="count">0</span></button></div><button class="mobile" aria-label="Navigacija" aria-expanded="false">☰</button></div></header>
 <section class="hero wrap" aria-label="Tri pice iz naše peći" aria-roledescription="karusel">
 <div class="intro"><div class="label"><i></i> Mladenovac <b>✦</b> Od 1995.</div><small id="hours"></small>
-<h1 class="brand pronto"><span class="emblem" role="img" aria-label="Pizzeria Pronto Restoran"></span></h1></div>
+</div>
 <div class="showcase">
 <button class="preview previous" type="button"></button>
 <button class="preview next" type="button"></button>
@@ -52,7 +90,7 @@
 <svg class="lines" viewBox="0 0 90 80"><path d="M28 51 Q39 29 60 15M43 63 Q61 57 79 56M12 34 L18 9"/></svg>
 <div class="seal"><svg viewBox="0 0 128 128"><defs><path id="ring" d="M64 64m-44 0a44 44 0 1 1 88 0a44 44 0 1 1-88 0"/></defs><text><textPath href="#ring" textLength="275">PICERIJA • PRONTO • MLADENOVAC • </textPath></text><g transform="translate(32 32)" stroke-width="2.5"><path d="M8 12Q32 -1 56 12Q60 15 56 20L33 58Q32 60 30 58L8 20Q3 16 8 12ZM8 20Q32 7 56 20M16 18v6q3 6 5 0v-2q3-6 5 0v7q4 6 6 0v-7q1-5 5-3q6 5 10-3"/><circle cx="36" cy="35" r="5"/><path d="m27 38 2 2m13-14 2-1M32 47l1-1"/></g></svg></div>
 </div>
-</div><div class="copy"><div class="pizzaDetails"></div><div class="actions"><button class="pill choose"><svg><use href="#bag"/></svg>Dodaj u korpu</button><a href="#meni">Ceo jelovnik <svg><use href="#arrow"/></svg></a></div></div>
+</div><div class="copy"><div class="pizzaDetails"></div><div class="portion" role="group" aria-label="Veličina i cena pice"></div><div class="actions"><button class="pill choose"><svg><use href="#bag"/></svg>Dodaj u korpu</button><a href="#meni">Ceo jelovnik <svg><use href="#arrow"/></svg></a></div></div>
 
 </section>
 </div><main><div class="check"></div>

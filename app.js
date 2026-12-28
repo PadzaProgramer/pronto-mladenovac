@@ -51,6 +51,8 @@ function positionPizzas(value){
 function orbitPizzas(dir,arrive){
  cancelAnimationFrame(frame)
  target+=dir
+ $('.choose').disabled=!!dir
+ all('.portion button').forEach(b=>b.disabled=!!dir)
  const start=phase,begin=performance.now()
  function tick(now){
   const t=Math.max(0,Math.min(1,(now-begin)/1200))
@@ -63,13 +65,35 @@ function orbitPizzas(dir,arrive){
  else frame=requestAnimationFrame(tick)
 }
 addEventListener('resize',()=>positionPizzas(phase))
+const tastingNotes={
+ Serbiana:'Kremasti kajmak ublažava ljutinu kulena i feferona.',
+ Capricciosa:'Klasična kombinacija šunke i pečuraka, sa maslinama i hrskavim susamom.',
+ Vegetariana:'Paprika, paradajz i praziluk daju svežinu ovoj pici sa posnim kačkavaljem.'
+}
+let featuredSize=1
+function choosePortion(next){
+ featuredSize=next
+ const row=menu.Pice.find(p=>p[0]===slides[index][0])
+ all('.portion button').forEach((el,i)=>{
+  el.setAttribute('aria-pressed',String(i===next))
+  el.querySelector('strong').textContent=money(cost(row,i))
+ })
+}
 function buildDetails(){
+ sizes.forEach((size,i)=>{
+  const b=document.createElement('button')
+  b.type='button'
+  b.innerHTML=size+'<strong></strong>'
+  b.onclick=()=>{paused=true;schedule();choosePortion(i)}
+  $('.portion').append(b)
+ })
  const container=$('.pizzaDetails')
  for(const [name,,description] of slides){
   const panel=document.createElement('div')
-  panel.innerHTML='<h2 class="pizzaName"></h2><p></p><div class="pizzaTags">'+tags(name)+'</div>'
+  panel.innerHTML='<h1 class="pizzaName"></h1><p></p><p class="taste"></p><div class="pizzaTags">'+tags(name)+'</div>'
   panel.children[0].textContent=name
   panel.children[1].textContent=description
+  panel.children[2].textContent=tastingNotes[name]
   container.append(panel)
  }
 }
@@ -83,7 +107,8 @@ function showDetails(){
  }
  const current=panels[index]
  current.classList.add('current')
- ;['pizzaTitle','description','heroTags'].forEach((id,i)=>current.children[i].id=id)
+ choosePortion(1)
+ ;['pizzaTitle','description','taste','heroTags'].forEach((id,i)=>current.children[i].id=id)
  for(const [selector,delta] of [['.previous',-1],['.next',1]]){
   const item=slides[(index+delta+slides.length)%slides.length]
   $(selector).setAttribute('aria-label','Prikaži picu '+item[0])
@@ -95,6 +120,8 @@ function move(dir,manual=true){
  orbitPizzas(dir,()=>{
   index=((target%slides.length)+slides.length)%slides.length
   showDetails()
+  $('.choose').disabled=false
+  all('.portion button').forEach(b=>b.disabled=false)
   schedule(manual?10000:5000)
  })
 }
@@ -176,9 +203,9 @@ function openPanel(title,body){
 }
 function stepper(q){return '<div class="step"><button aria-label="Smanji količinu" '+(q===1?'disabled':'')+'>−</button><b>'+q+'</b><button aria-label="Povećaj količinu" '+(q===99?'disabled':'')+'>+</button></div>'}
 function wire(el,q,update){el.firstChild.onclick=()=>update(q-1);el.lastChild.onclick=()=>update(q+1)}
-function customize(row,edit=-1){
+function customize(row,edit=-1,initialSize=1){
  const n=row[0],pizza=row.length===4,old=cart[edit]
- let size=old?.s??(pizza?1:0),qty=old?.q||1
+ let size=old?.s??(pizza?initialSize:0),qty=old?.q||1
  openPanel(n,picture(n)+(pizza?'<p>'+ingredients(n)+'</p>':'')+tags(n)+'<p class="fine">Ako imaš alergiju, pre poručivanja proveri sastav i moguće tragove alergena sa picerijom na <a href="tel:+38169697930">069 697 930</a>.</p>'+
  (pizza?'<b>Veličina</b><div id="sizes">'+sizes.map((s,i)=>'<button>'+s+'<small>'+money(cost(row,i))+'</small></button>').join('')+'</div>':'')+
  tweaks(n,old)+ '<div class="between"><b>Količina</b><div id="qty"></div></div><label>Napomena za kuhinju<input maxlength="110" id="note" placeholder="Npr. bez maslina" value="'+esc(old?.note)+'"></label><button class="pill" id="add"></button>')
@@ -294,7 +321,7 @@ function initShop(){
 
 
 
- $('.choose').onclick=()=>customize(menu.Pice.find(p=>p[0]===slides[index][0]))
+ $('.choose').onclick=()=>customize(menu.Pice.find(p=>p[0]===slides[index][0]),-1,featuredSize)
  $('.order').onclick=$('#float').onclick=basket
  for(let d of [buy,zoom]){d.querySelector('.close').onclick=()=>d.close();d.onclose=()=>schedule(10000);d.onclick=e=>{if(e.target===d&&!d.matches(':hover'))d.close()}}
  sync()
@@ -390,3 +417,4 @@ document.addEventListener('invalid',e=>{
  el.setCustomValidity(v.valueMissing?'Popuni ovo polje.':el.name==='time'?'Izaberi vreme između 08 i 23 h.':el.name==='guests'?'Unesi ceo broj gostiju veći od nule.':'Proveri uneti podatak.')
 },true)
 document.addEventListener('input',e=>e.target.setCustomValidity?.(''),true)
+
